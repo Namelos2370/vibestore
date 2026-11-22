@@ -1,3 +1,4 @@
+import { usePageMeta } from '../lib/seo'
 import { Link } from 'react-router-dom'
 import { useDb, catalog, likeCount } from '../lib/store'
 import { AlbumCard, Clip, Empty } from '../components/ui'
@@ -5,6 +6,7 @@ import { PoweredBy } from '../components/BlueEnergy'
 
 // « Blue Energy Sessions » : les clips et les artistes les plus suivis, mis en avant par la marque partenaire.
 export default function Sessions() {
+  usePageMeta({ title: 'Sessions', description: 'Les sessions live et exclusives des artistes VibeStore.' })
   const db = useDb()
   const { albums, tracks, artists } = catalog(db)
   const score = (t) => (t.plays || 0) + 3 * likeCount(db, t.id)

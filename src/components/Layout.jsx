@@ -6,6 +6,7 @@ import { Cover } from './ui'
 import InstallPrompt from './InstallPrompt'
 import { PoweredBy } from './BlueEnergy'
 import { Icon, Verified } from './Icon'
+import { openCookieSettings } from './CookieBanner'
 
 function Player() {
   const { track, playing, pos, mode, notice, setNotice, toggle, seek, addToCart, audioDuration } = useApp()
@@ -79,6 +80,11 @@ export default function Layout() {
       <main className="wrap page"><Outlet /></main>
       <footer className="wrap foot">
         <span>© ETS VibeStore · Yaoundé, Cameroun</span>
+        <span className="footlinks">
+          <Link to="/conditions">Conditions</Link>
+          <Link to="/confidentialite">Confidentialité</Link>
+          <button type="button" className="linkbtn" onClick={openCookieSettings}>Cookies</button>
+        </span>
         <PoweredBy />
       </footer>
       <Player />

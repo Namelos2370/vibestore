@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { AppProvider } from './lib/AppContext'
 import Layout from './components/Layout'
@@ -10,17 +11,21 @@ import Artist from './pages/Artist'
 import Cart from './pages/Cart'
 import Library from './pages/Library'
 import Account from './pages/Account'
-import Studio from './pages/Studio'
-import Admin from './pages/Admin'
+const Studio = lazy(() => import('./pages/Studio'))
+const Admin = lazy(() => import('./pages/Admin'))
 import Sessions from './pages/Sessions'
 import Clips from './pages/Clips'
 import { Splash } from './components/BlueEnergy'
+import CookieBanner from './components/CookieBanner'
+import NotFound from './pages/NotFound'
+import { Terms, Privacy } from './pages/Legal'
 
 export default function App() {
   return (
     <BrowserRouter>
       <AppProvider>
         <Splash />
+        <CookieBanner />
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Home />} />
@@ -34,9 +39,11 @@ export default function App() {
             <Route path="panier" element={<Cart />} />
             <Route path="bibliotheque" element={<Library />} />
             <Route path="compte" element={<Account />} />
-            <Route path="studio" element={<Studio />} />
-            <Route path="admin" element={<Admin />} />
-            <Route path="*" element={<div className="empty">Page introuvable.</div>} />
+            <Route path="studio" element={<Suspense fallback={<div className="empty">Chargement…</div>}><Studio /></Suspense>} />
+            <Route path="admin" element={<Suspense fallback={<div className="empty">Chargement…</div>}><Admin /></Suspense>} />
+            <Route path="conditions" element={<Terms />} />
+            <Route path="confidentialite" element={<Privacy />} />
+            <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>
       </AppProvider>

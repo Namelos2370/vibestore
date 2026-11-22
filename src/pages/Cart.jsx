@@ -1,3 +1,4 @@
+import { usePageMeta } from '../lib/seo'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../lib/AppContext'
@@ -5,6 +6,7 @@ import { useDb, useUser, catalog, checkout, owns, fcfa, purchasesOn, livePayment
 import { Empty } from '../components/ui'
 
 export default function Cart() {
+  usePageMeta({ title: 'Panier', description: 'Ton panier VibeStore.', noindex: true })
   const db = useDb()
   const user = useUser()
   const nav = useNavigate()

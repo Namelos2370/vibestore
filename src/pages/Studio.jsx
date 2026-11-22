@@ -1,3 +1,4 @@
+import { usePageMeta } from '../lib/seo'
 import { useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { useDb, useUser, myArtist, fcfa, likeCount, artistBalance, artistCommission, photoUrl, sendRequest, REQUEST_KINDS, PAYOUT_METHODS, DISTRIBUTION, isClip } from '../lib/store'
@@ -36,6 +37,7 @@ const STUDIO_TABS = [['resume', 'Résumé'], ['catalogue', 'Catalogue'], ['reven
 
 // Studio artiste en lecture seule : le compte et les titres sont ajoutés par VibeStore.
 export default function Studio() {
+  usePageMeta({ title: 'Studio artiste', description: 'Espace artiste VibeStore.', noindex: true })
   const db = useDb()
   const user = useUser()
   const [tab, setTab] = useState('resume')

@@ -1,3 +1,4 @@
+import { usePageMeta } from '../lib/seo'
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { isClip, purchaseMedia, useDb, useUser, createArtist, createRelease, updateArtist, updateRelease, updateTrack, deleteArtist, deleteRelease, deleteTrack, createPromo, setPromoActive, deletePromo, deleteNotification, updateSettings, togglePayment, currentCommission, fcfa, MIN_PRICE, openRequests, purchasesOn, livePayments } from '../lib/store'
@@ -403,6 +404,7 @@ function AdminNav({ tab, setTab, pending }) {
 }
 
 export default function Admin() {
+  usePageMeta({ title: 'Administration', description: 'Administration VibeStore.', noindex: true })
   const db = useDb()
   const user = useUser()
   const [tab, setTab] = useState('apercu')

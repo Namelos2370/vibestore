@@ -8,7 +8,7 @@ export function Cover({ album, size }) {
   const img = coverUrl(album?.coverPath)
   return (
     <div className="cover" style={{ '--c': c, ...(size ? { width: size, height: size } : {}) }} aria-hidden="true">
-      {img ? <img src={img} alt="" loading="lazy" /> : <span>{(album?.title || '?').charAt(0)}</span>}
+      {img ? <img src={img} alt={album?.title ? `Pochette de ${album.title}` : 'Pochette'} loading="lazy" decoding="async" /> : <span>{(album?.title || '?').charAt(0)}</span>}
     </div>
   )
 }

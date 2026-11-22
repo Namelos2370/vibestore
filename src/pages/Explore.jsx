@@ -1,3 +1,4 @@
+import { usePageMeta } from '../lib/seo'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useDb, catalog, likeCount } from '../lib/store'
@@ -5,6 +6,7 @@ import { AlbumCard, TrackRow, Empty, MediaSwitch } from '../components/ui'
 import { Icon, Verified } from '../components/Icon'
 
 export default function Explore() {
+  usePageMeta({ title: 'Explorer la musique', description: 'Parcours les sons, artistes et sorties disponibles sur VibeStore.' })
   const db = useDb()
   const { soundAlbums: albums, sounds: tracks, artists } = catalog(db)
   const [q, setQ] = useState('')

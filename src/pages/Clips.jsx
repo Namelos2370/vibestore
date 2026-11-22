@@ -1,9 +1,11 @@
+import { usePageMeta } from '../lib/seo'
 import { useMemo, useState } from 'react'
 import { useDb, catalog, likeCount, activePromos, trackPromoView } from '../lib/store'
 import { ClipCard, Empty, MediaSwitch, PromoCard } from '../components/ui'
 
 // Espace des clips : séparé des sons (page Explorer).
 export default function Clips() {
+  usePageMeta({ title: 'Clips vidéo', description: 'Regarde les clips des artistes camerounais et africains sur VibeStore.' })
   const db = useDb()
   const { clips } = catalog(db)
   const [q, setQ] = useState('')

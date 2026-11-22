@@ -1,3 +1,4 @@
+import { usePageMeta } from '../lib/seo'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../lib/AppContext'
@@ -26,6 +27,7 @@ function Lyrics({ t, on, pos, onClose }) {
 
 // Flux vertical façon « TikTok » : un titre par écran, l'aperçu se lance au défilement.
 export default function Discover() {
+  usePageMeta({ title: 'Découvrir les sons', description: 'Écoute 30 secondes de chaque son camerounais et africain et achète ceux que tu aimes dès 500 FCFA.' })
   const db = useDb()
   const user = useUser()
   const nav = useNavigate()

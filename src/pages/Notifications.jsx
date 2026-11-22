@@ -1,3 +1,4 @@
+import { usePageMeta } from '../lib/seo'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useDb, markSeen, enablePush, pushSupport } from '../lib/store'
@@ -13,6 +14,7 @@ const ago = (t) => {
 }
 
 export default function Notifications() {
+  usePageMeta({ title: 'Notifications', description: 'Tes notifications VibeStore.', noindex: true })
   const db = useDb()
   const nav = useNavigate()
   const [msg, setMsg] = useState('')

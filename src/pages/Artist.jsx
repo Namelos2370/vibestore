@@ -3,11 +3,13 @@ import { useDb, catalog, photoUrl, likeCount, PLATFORMS } from '../lib/store'
 import { AlbumCard, TrackRow, Empty, ClipCard } from '../components/ui'
 import { Icon, Verified } from '../components/Icon'
 
+import { usePageMeta } from '../lib/seo'
 export default function Artist() {
   const { id } = useParams()
   const db = useDb()
   const { soundAlbums: albums, sounds: tracks, clips: allClips, tracks: allTracks, artists } = catalog(db)
   const a = artists.find((x) => x.id === id)
+  usePageMeta(a ? { title: a.name, description: `Écoute et achète la musique de ${a.name} sur VibeStore.` } : { title: 'Artiste introuvable', noindex: true })
   if (!a) return <Empty>Artiste introuvable. <Link to="/explorer">Retour au catalogue</Link></Empty>
   const als = albums.filter((x) => x.artistId === a.id)
   const ts = tracks.filter((t) => t.artistId === a.id)

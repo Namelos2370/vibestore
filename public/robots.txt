@@ -1,0 +1,11 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /studio
+Disallow: /compte
+Disallow: /panier
+Disallow: /bibliotheque
+Disallow: /notifications
+Disallow: /api/
+
+Sitemap: https://vibestore-distr.store/sitemap.xml

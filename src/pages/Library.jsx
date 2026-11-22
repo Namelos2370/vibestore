@@ -1,3 +1,4 @@
+import { usePageMeta } from '../lib/seo'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useDb, useUser, catalog, owns, fcfa, myLikes } from '../lib/store'
 import { trackAudioUrl } from '../lib/store'
@@ -6,6 +7,7 @@ import { useOffline, saveOffline, removeOffline } from '../lib/offline'
 import { AlbumCard, TrackRow, Empty, ClipCard } from '../components/ui'
 
 export default function Library() {
+  usePageMeta({ title: 'Ma musique', description: 'Ta musique achetée, écoutable aussi hors ligne.', noindex: true })
   const db = useDb()
   const user = useUser()
   const [sp] = useSearchParams()

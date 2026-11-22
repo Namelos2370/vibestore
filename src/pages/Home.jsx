@@ -3,8 +3,11 @@ import { useDb, useUser, catalog, fcfa, trialDaysLeft, MIN_PRICE } from '../lib/
 import { AlbumCard, TrackRow, Empty, ClipCard } from '../components/ui'
 import { PoweredBy, PartnerBand } from '../components/BlueEnergy'
 import Dashboard from './Dashboard'
+import { contactHref } from '../lib/site'
+import { usePageMeta } from '../lib/seo'
 
 export default function Home() {
+  usePageMeta()
   const db = useDb()
   const user = useUser()
   const { soundAlbums: albums, sounds: tracks, clips } = catalog(db)
@@ -20,9 +23,8 @@ export default function Home() {
           <h1>La musique d’ici, <em>écoutée et achetée</em> directement.</h1>
           <p className="lead">30 secondes gratuites sur chaque titre pendant 1 mois, puis tu achètes ce que tu aimes à partir de {fcfa(MIN_PRICE)}. Les artistes gardent l’essentiel.</p>
           <div className="row">
-            <Link className="btn buy" to="/decouvrir">Écouter les sons</Link>
-            <Link className="btn ghost" to="/clips">Voir les clips</Link>
-            <Link className="btn ghost" to="/compte">Créer un compte</Link>
+            <Link className="btn buy big" to="/decouvrir">Écouter maintenant</Link>
+            <Link className="btn ghost big" to="/compte">Créer mon compte gratuit</Link>
           </div>
           <PoweredBy />
         </div>
@@ -56,7 +58,14 @@ export default function Home() {
           <li>Tu fixes tes prix en FCFA, à partir de {fcfa(MIN_PRICE)}.</li>
           <li>Tu suis tes écoutes et tes ventes dans ton studio.</li>
         </ul>
-        <p className="muted">Contacte l’équipe VibeStore pour faire distribuer ta musique.</p>
+        {contactHref()
+          ? <p><a className="btn buy big" href={contactHref()} rel="noopener">Distribuer ma musique</a></p>
+          : <p><Link className="btn buy big" to="/compte">Distribuer ma musique</Link></p>}
+      </section>
+      <section className="cta">
+        <h2>Prêt à écouter ?</h2>
+        <p className="muted">30 secondes gratuites sur chaque titre. Crée ton compte en une minute.</p>
+        <div className="row"><Link className="btn buy big" to="/compte">Créer mon compte gratuit</Link><Link className="btn ghost big" to="/decouvrir">Écouter les sons</Link></div>
       </section>
     </>
   )

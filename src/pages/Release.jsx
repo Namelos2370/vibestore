@@ -2,12 +2,15 @@ import { Link, useParams } from 'react-router-dom'
 import { useDb, catalog, fcfa, mmss } from '../lib/store'
 import { AddButton, Cover, TrackRow, Empty, Clip } from '../components/ui'
 import { Icon, Verified } from '../components/Icon'
+import { usePageMeta } from '../lib/seo'
+import { coverUrl } from '../lib/store'
 
 export default function Release() {
   const { id } = useParams()
   const db = useDb()
   const { albums, tracks } = catalog(db)
   const al = albums.find((a) => a.id === id)
+  usePageMeta(al ? { title: `${al.title} · ${al.artist.name}`, description: `Écoute un extrait de ${al.title} de ${al.artist.name} sur VibeStore et achète-le dès ${fcfa(al.price)}.`, image: al.coverPath ? coverUrl(al.coverPath) : undefined } : { title: 'Sortie introuvable', noindex: true })
   if (!al) return <Empty>Cette sortie n’existe pas ou n’est pas encore publiée. <Link to="/explorer">Retour au catalogue</Link></Empty>
   const list = tracks.filter((t) => t.albumId === al.id)
   const total = list.reduce((s, t) => s + t.duration, 0)
