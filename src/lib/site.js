@@ -9,9 +9,9 @@ export const SITE = {
   description: 'VibeStore : streaming et vente de musique camerounaise et africaine. 30 secondes d’aperçu gratuites, achat dès 500 FCFA.',
   city: 'Yaoundé, Cameroun',
   // À renseigner dans Vercel (Settings → Environment Variables) puis redéployer :
-  contactEmail: env.VITE_CONTACT_EMAIL || '',
+  contactEmail: env.VITE_CONTACT_EMAIL || 'contactvibstore237@gmail.com',
   contactWhatsapp: (env.VITE_CONTACT_WHATSAPP || '').replace(/\D/g, ''), // ex. 237670000000
-  rccm: env.VITE_RCCM || '',
+  rccm: env.VITE_RCCM || 'CM-NSI-02-2025-A10-01595',
   niu: env.VITE_NIU || '',
   address: env.VITE_ADDRESS || 'Yaoundé, Cameroun',
   legalVersion: '22 novembre 2026',
