@@ -60,6 +60,7 @@ export function Terms() {
         <li>L’artiste garantit être titulaire des droits sur les œuvres publiées (musique, paroles, pochette, vidéo) ou disposer des autorisations nécessaires (auteurs, compositeurs, producteurs, échantillons).</li>
         <li>Il fixe librement le prix de ses titres à partir du minimum de 500 FCFA. {SITE.name} perçoit une commission, communiquée à l’artiste dans son contrat, sur chaque vente. Les reversements sont effectués selon les modalités du contrat.</li>
         <li>{SITE.name} peut retirer un contenu qui viole les droits d’un tiers, la loi ou ces conditions, après notification à l’artiste lorsque c’est possible.</li>
+        <li><b>Clips vidéo.</b> Les clips sont diffusés gratuitement dans l’espace Clips. Les vues sur {SITE.name} ne donnent pas droit à une rémunération en elles-mêmes. Si {SITE.name} perçoit des recettes liées aux clips (sponsoring, publicité), l’artiste reçoit {`80 %`} de la part de ces recettes qui correspond à son clip, au prorata de ses vues (85 % pendant les 6 premiers mois), avec un relevé dans son studio. Sans recette, aucun montant n’est dû. Les revenus générés ailleurs (YouTube ou une autre plateforme) reviennent à celui qui les perçoit auprès de la plateforme, selon le contrat de l’artiste.</li>
         <li>Si une œuvre a été créée ou en partie générée avec une intelligence artificielle, l’artiste doit le déclarer lors de la mise en ligne.</li>
       </ul>
 
