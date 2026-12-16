@@ -1,7 +1,7 @@
 import { usePageMeta } from '../lib/seo'
 import { useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
-import { useDb, useUser, myArtist, fcfa, likeCount, artistBalance, artistCommission, photoUrl, sendRequest, REQUEST_KINDS, PAYOUT_METHODS, DISTRIBUTION, isClip } from '../lib/store'
+import { useDb, useUser, myArtist, fcfa, likeCount, artistBalance, artistCommission, photoUrl, sendRequest, REQUEST_KINDS, PAYOUT_METHODS, DISTRIBUTION, isClip, activeBoosts } from '../lib/store'
 import { Bars } from './AdminOverview'
 import { Empty } from '../components/ui'
 import { Icon, Verified } from '../components/Icon'
@@ -115,7 +115,7 @@ export default function Studio() {
         <h3>Ventes sur 30 jours</h3>
         <Bars data={series} />
         <h3>Mes clips</h3>
-        <p className="muted small">Les vues sur VibeStore ne sont pas payées en elles-mêmes. Quand VibeStore encaisse un sponsoring ou une publicité pour les clips, ta part est calculée selon tes vues.</p>
+        <p className="muted small">Les ventes de ton clip te rapportent comme celles de tes sons. En plus, les simples vues ne sont pas payées en elles-mêmes : quand VibeStore encaisse un sponsoring ou une publicité pour les clips, ta part est calculée selon tes vues.</p>
         {(() => {
           const ce = db.clipEarnings.filter((x) => x.artistId === artist.id)
           const clipsOf = tracks.filter(isClip)
@@ -162,7 +162,7 @@ export default function Studio() {
           <ul className="tracks">
             {tracks.filter(isClip).map((t) => (
               <li key={t.id} className="track simple">
-                <div className="tmeta"><b>{t.title}<span className="badge clip">Clip</span></b><span>{fcfa(t.price)} · {t.plays || 0} écoutes · {likeCount(db, t.id)} j’aime · {salesOf(t)} ventes</span></div>
+                <div className="tmeta"><b>{t.title}<span className="badge clip">Clip</span></b><span>{fcfa(t.price)} · {t.plays || 0} écoutes · {likeCount(db, t.id)} j’aime · {salesOf(t)} ventes{(() => { const b = activeBoosts(db).find((x) => x.trackId === t.id); return b ? ` · À l’affiche jusqu’au ${dt(b.end)} (${Math.max(0, (t.plays || 0) - b.playsAtStart)} vues gagnées)` : '' })()}</span></div>
                 <span className="badge ok">En ligne</span>
               </li>
             ))}

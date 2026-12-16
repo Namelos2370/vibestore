@@ -50,7 +50,7 @@ function seed() {
 
 function emptyDb() {
   return {
-    users: [], artists: [], albums: [], tracks: [], purchases: [], notifications: [], likes: [], likeCounts: {}, members: [], priv: {}, notes: {}, invites: {}, payouts: [], requests: [], promos: [], clipCampaigns: [], clipEarnings: [],
+    users: [], artists: [], albums: [], tracks: [], purchases: [], notifications: [], likes: [], likeCounts: {}, members: [], priv: {}, notes: {}, invites: {}, payouts: [], requests: [], promos: [], clipCampaigns: [], clipEarnings: [], boosts: [],
     settings: {
       commissionPct: 20, promoCommissionPct: 15, promoMonths: 6, launchAt: Date.now(), minPrice: MIN_PRICE,
       paymentMethods: [
@@ -82,6 +82,7 @@ if (!db.requests) db.requests = []
 if (!db.promos) db.promos = []
 if (!db.clipCampaigns) db.clipCampaigns = []
 if (!db.clipEarnings) db.clipEarnings = []
+if (!db.boosts) db.boosts = []
 let me = null // utilisateur connecté (mode Supabase)
 let version = 0
 const listeners = new Set()
@@ -371,7 +372,7 @@ export function refresh() {
         await supabase.from('likes').upsert(g.map((id) => ({ user_id: session.user.id, track_id: id })), { onConflict: 'user_id,track_id', ignoreDuplicates: true })
         setGuestLikes([])
       }
-      const [st, ar, re, tr, pu, pr, no, lk, lc, ap, an, po, rq, iv, pm, cc, ce] = await Promise.all([
+      const [st, ar, re, tr, pu, pr, no, lk, lc, ap, an, po, rq, iv, pm, cc, ce, bo] = await Promise.all([
         supabase.from('settings').select('*').eq('id', 1).maybeSingle(),
         supabase.from('artists').select('*').order('created_at'),
         supabase.from('releases').select('*').order('created_at'),
@@ -389,6 +390,7 @@ export function refresh() {
         supabase.from('promos').select('*').order('created_at', { ascending: false }),
         session ? supabase.from('clip_campaigns').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
         session ? supabase.from('clip_earnings').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
+        supabase.from('clip_boosts').select('*').order('created_at', { ascending: false }),
       ])
       if (tr.error && ar.error && re.error) throw new Error('Hors connexion')
       const next = emptyDb()
@@ -403,6 +405,7 @@ export function refresh() {
       next.payouts = (po.data || []).map((r) => ({ id: r.id, artistId: r.artist_id, amount: r.amount, method: r.method, reference: r.reference, note: r.note, at: ms(r.created_at) }))
       next.requests = (rq.data || []).map((r) => ({ id: r.id, artistId: r.artist_id, kind: r.kind, message: r.message, status: r.status, reply: r.reply, at: ms(r.created_at) }))
       next.promos = (pm.data || []).map(mapPromo)
+      next.boosts = (bo.data || []).map((r) => ({ id: r.id, trackId: r.track_id, artistId: r.artist_id, start: ms(r.starts_at), end: ms(r.ends_at), price: r.price, playsAtStart: r.plays_at_start, note: r.note }))
       next.clipCampaigns = (cc.data || []).map((r) => ({ id: r.id, label: r.label, amount: r.amount, note: r.note, at: ms(r.created_at) }))
       next.clipEarnings = (ce.data || []).map((r) => ({ id: r.id, campaignId: r.campaign_id, artistId: r.artist_id, trackId: r.track_id, title: r.title, views: r.views, viewsTotal: r.views_total, commissionPct: Number(r.commission_pct), gross: r.amount_gross, amount: r.amount_artist, at: ms(r.created_at) }))
       next.invites = Object.fromEntries((iv.data || []).map((r) => [r.artist_id, r.email]))
@@ -669,7 +672,7 @@ export async function deleteTrack(admin, id) {
   if (hasSales('track', id)) throw new Error(SOLD)
   const t = db.tracks.find((x) => x.id === id)
   if (REMOTE) { must(await supabase.from('tracks').delete().eq('id', id).select()); await removeFiles([t]); return refresh() }
-  db.tracks = db.tracks.filter((x) => x.id !== id); dropNotifsFor([id]); save()
+  db.tracks = db.tracks.filter((x) => x.id !== id); db.boosts = (db.boosts || []).filter((b) => b.trackId !== id); dropNotifsFor([id]); save()
 }
 export async function deleteRelease(admin, id) {
   requireAdmin(admin)
@@ -677,7 +680,7 @@ export async function deleteRelease(admin, id) {
   const ts = db.tracks.filter((t) => t.albumId === id)
   const r = db.albums.find((x) => x.id === id)
   if (REMOTE) { must(await supabase.from('releases').delete().eq('id', id).select()); await removeFiles(ts, [r]); return refresh() }
-  db.tracks = db.tracks.filter((t) => t.albumId !== id); db.albums = db.albums.filter((a) => a.id !== id); dropNotifsFor([id, ...ts.map((t) => t.id)]); save()
+  db.tracks = db.tracks.filter((t) => t.albumId !== id); db.boosts = (db.boosts || []).filter((b) => !ts.some((t) => t.id === b.trackId)); db.albums = db.albums.filter((a) => a.id !== id); dropNotifsFor([id, ...ts.map((t) => t.id)]); save()
 }
 export async function deleteArtist(admin, id) {
   requireAdmin(admin)
@@ -685,7 +688,7 @@ export async function deleteArtist(admin, id) {
   const rs = db.albums.filter((a) => a.artistId === id)
   const ts = db.tracks.filter((t) => t.artistId === id)
   if (REMOTE) { must(await supabase.from('artists').delete().eq('id', id).select()); await removeFiles(ts, rs, [db.artists.find((a) => a.id === id)].filter(Boolean)); return refresh() }
-  db.tracks = db.tracks.filter((t) => t.artistId !== id); db.albums = db.albums.filter((a) => a.artistId !== id); db.artists = db.artists.filter((a) => a.id !== id); delete db.priv[id]; delete db.notes[id]; delete db.invites[id]; db.payouts = (db.payouts || []).filter((x) => x.artistId !== id); db.clipEarnings = (db.clipEarnings || []).filter((x) => x.artistId !== id); db.requests = (db.requests || []).filter((x) => x.artistId !== id); dropNotifsFor([id, ...rs.map((r) => r.id), ...ts.map((t) => t.id)]); save()
+  db.tracks = db.tracks.filter((t) => t.artistId !== id); db.albums = db.albums.filter((a) => a.artistId !== id); db.artists = db.artists.filter((a) => a.id !== id); delete db.priv[id]; delete db.notes[id]; delete db.invites[id]; db.payouts = (db.payouts || []).filter((x) => x.artistId !== id); db.clipEarnings = (db.clipEarnings || []).filter((x) => x.artistId !== id); db.boosts = (db.boosts || []).filter((x) => x.artistId !== id); db.requests = (db.requests || []).filter((x) => x.artistId !== id); dropNotifsFor([id, ...rs.map((r) => r.id), ...ts.map((t) => t.id)]); save()
 }
 
 /* ---------- Mot de passe oublié ---------- */
@@ -938,6 +941,29 @@ export async function deleteClipRevenue(admin, id) {
   if (REMOTE) { must(await supabase.from('clip_campaigns').delete().eq('id', id).select()); return refresh() }
   db.clipCampaigns = db.clipCampaigns.filter((x) => x.id !== id)
   db.clipEarnings = db.clipEarnings.filter((x) => x.campaignId !== id); save()
+}
+/* ---------- Clips à l'affiche (mise en avant) ---------- */
+export const BOOST_TRIAL_DAYS = 4
+export const activeBoosts = (d, at = Date.now()) => (d.boosts || []).filter((b) => b.start <= at && b.end > at)
+export const isFeatured = (d, trackId) => activeBoosts(d).some((b) => b.trackId === trackId)
+/** Clips en tête : ceux à l'affiche d'abord, puis le reste dans l'ordre donné. */
+export const featuredFirst = (d, list) => { const f = new Set(activeBoosts(d).map((b) => b.trackId)); return [...list.filter((t) => f.has(t.id)), ...list.filter((t) => !f.has(t.id))] }
+export async function boostClip(admin, { trackId, days, price, note }) {
+  requireAdmin(admin)
+  const t = db.tracks.find((x) => x.id === trackId)
+  if (!t || !isClip(t)) throw new Error('Choisis un clip.')
+  const n = Math.round(Number(days))
+  if (!(n >= 1 && n <= 90)) throw new Error('Durée : de 1 à 90 jours.')
+  if (isFeatured(db, trackId)) throw new Error('Ce clip est déjà à l’affiche.')
+  const p = Math.max(0, Math.round(Number(price) || 0))
+  const start = Date.now(), end = start + n * DAY
+  if (REMOTE) { must(await supabase.from('clip_boosts').insert({ track_id: trackId, artist_id: t.artistId, starts_at: new Date(start).toISOString(), ends_at: new Date(end).toISOString(), price: p, plays_at_start: t.plays || 0, note: (note || '').trim() }).select()); return refresh() }
+  db.boosts.unshift({ id: uid('bo-'), trackId, artistId: t.artistId, start, end, price: p, playsAtStart: t.plays || 0, note: (note || '').trim() }); save()
+}
+export async function endBoost(admin, id) {
+  requireAdmin(admin)
+  if (REMOTE) { must(await supabase.from('clip_boosts').update({ ends_at: new Date().toISOString() }).eq('id', id).select()); return refresh() }
+  const b = db.boosts.find((x) => x.id === id); if (b) b.end = Date.now(); save()
 }
 export async function sendRequest(user, { kind, message }) {
   const a = myArtist(db, user)

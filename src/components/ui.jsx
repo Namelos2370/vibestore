@@ -1,6 +1,6 @@
 import { Link, NavLink } from 'react-router-dom'
 import { useApp } from '../lib/AppContext'
-import { useDb, useUser, owns, fcfa, mmss, coverUrl, purchasesOn, isClip } from '../lib/store'
+import { useDb, useUser, owns, fcfa, mmss, coverUrl, purchasesOn, isClip, isFeatured } from '../lib/store'
 import { Icon, Verified } from './Icon'
 
 export function Cover({ album, size }) {
@@ -100,13 +100,14 @@ export function MediaSwitch() {
 /** Carte d'un clip : affiche de la sortie, extrait de 30 s à l'écoute, achat. */
 export function ClipCard({ t }) {
   const { track, playing, play } = useApp()
+  const feat = isFeatured(useDb(), t.id)
   const on = track && track.id === t.id
   return (
     <article className={'clipcard' + (on ? ' on' : '')}>
       <button className="clipart" type="button" onClick={() => play(t)} aria-label={(on && playing ? 'Pause ' : 'Écouter l’extrait de ') + t.title}>
         <Cover album={t.album} />
         <span className="clipplay"><Icon name={on && playing ? 'pause' : 'play'} size={22} /></span>
-        <span className="cliptag">Clip · {mmss(t.duration)}</span>
+        <span className="cliptag">{feat ? 'À l’affiche · ' : 'Clip · '}{mmss(t.duration)}</span>
       </button>
       <div className="clipbody">
         <b>{t.title}</b>

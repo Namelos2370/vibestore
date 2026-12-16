@@ -728,3 +728,27 @@ begin
 end $$;
 revoke all on function public.record_clip_campaign(text, integer, text) from public, anon;
 grant execute on function public.record_clip_campaign(text, integer, text) to authenticated;
+
+-- ============================================================
+-- v1.8 : clips « à l'affiche » (mise en avant d'un clip pour une durée, essai gratuit de 4 jours)
+--  - visible par tous (c'est une mise en avant publique), gérée par l'administrateur
+--  - plays_at_start permet de montrer les vues gagnées pendant la mise en avant
+-- ============================================================
+create table if not exists public.clip_boosts (
+  id uuid primary key default gen_random_uuid(),
+  track_id uuid not null references public.tracks(id) on delete cascade,
+  artist_id uuid not null references public.artists(id) on delete cascade,
+  starts_at timestamptz not null default now(),
+  ends_at timestamptz not null,
+  price integer not null default 0 check (price >= 0),
+  plays_at_start integer not null default 0,
+  note text not null default '',
+  created_at timestamptz not null default now(),
+  check (ends_at > starts_at)
+);
+alter table public.clip_boosts enable row level security;
+drop policy if exists "a l'affiche: lecture" on public.clip_boosts;
+drop policy if exists "a l'affiche: admin" on public.clip_boosts;
+create policy "a l'affiche: lecture" on public.clip_boosts for select using (true);
+create policy "a l'affiche: admin" on public.clip_boosts for all using (public.is_admin()) with check (public.is_admin());
+grant select on public.clip_boosts to anon, authenticated;

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { useDb, useUser, catalog, fcfa, trialDaysLeft, MIN_PRICE } from '../lib/store'
+import { useDb, useUser, featuredFirst, catalog, fcfa, trialDaysLeft, MIN_PRICE } from '../lib/store'
 import { AlbumCard, TrackRow, Empty, ClipCard } from '../components/ui'
 import { PoweredBy, PartnerBand } from '../components/BlueEnergy'
 import Dashboard from './Dashboard'
@@ -39,7 +39,7 @@ export default function Home() {
       {clips.length > 0 && (
         <section>
           <h2>Clips</h2>
-          <div className="clipgrid">{[...clips].sort((a, b) => (b.plays || 0) - (a.plays || 0)).slice(0, 3).map((t) => <ClipCard key={t.id} t={t} />)}</div>
+          <div className="clipgrid">{featuredFirst(db, [...clips].sort((a, b) => (b.plays || 0) - (a.plays || 0))).slice(0, 3).map((t) => <ClipCard key={t.id} t={t} />)}</div>
           <p className="muted small"><Link to="/clips">Tous les clips</Link></p>
         </section>
       )}

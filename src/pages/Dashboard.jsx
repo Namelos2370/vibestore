@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { useDb, catalog, fcfa, trialDaysLeft, myLikes, myArtist, likeCount, owns } from '../lib/store'
+import { useDb, featuredFirst, catalog, fcfa, trialDaysLeft, myLikes, myArtist, likeCount, owns } from '../lib/store'
 import { PartnerBand } from '../components/BlueEnergy'
 import { AlbumCard, TrackRow, Empty, ClipCard } from '../components/ui'
 
@@ -91,7 +91,7 @@ export default function Dashboard({ user }) {
 
       <section>
         <h2>Clips à voir</h2>
-        {clips.length ? <div className="clipgrid">{[...clips].sort((a, b) => (b.plays || 0) - (a.plays || 0)).slice(0, 3).map((t) => <ClipCard key={t.id} t={t} />)}</div> : <Empty>Les premiers clips arrivent bientôt.</Empty>}
+        {clips.length ? <div className="clipgrid">{featuredFirst(db, [...clips].sort((a, b) => (b.plays || 0) - (a.plays || 0))).slice(0, 3).map((t) => <ClipCard key={t.id} t={t} />)}</div> : <Empty>Les premiers clips arrivent bientôt.</Empty>}
         {clips.length > 0 && <p className="muted small"><Link to="/clips">Tous les clips</Link></p>}
       </section>
       <PartnerBand />

@@ -316,7 +316,7 @@ function AnnounceForm({ admin }) {
 
 import AdminOverview from './AdminOverview'
 import MembersTab from './AdminMembers'
-import { ArtistSheet, PayoutsTab, RequestsTab } from './AdminArtists'
+import { ArtistSheet, PayoutsTab, RequestsTab, BoostManager } from './AdminArtists'
 import { Icon, Verified } from '../components/Icon'
 
 function exportSales(db) {
@@ -448,6 +448,7 @@ export default function Admin() {
 
       {tab === 'clips' && (
         <>
+          <BoostManager admin={user} />
           <CatalogManager admin={user} onSheet={openSheet} mode="clip" />
           {db.artists.length > 0 ? <ReleaseForm key={'c' + db.artists.length} admin={user} artists={db.artists} media="clip" /> : <Empty>Crée d’abord un artiste dans l’onglet Artistes.</Empty>}
         </>

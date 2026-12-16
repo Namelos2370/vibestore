@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   useDb, fcfa, likeCount, currentCommission, artistBalance, artistCommission, PAYOUT_METHODS, REQUEST_KINDS, PLATFORMS, DISTRIBUTION, photoUrl, isClip,
-  updateArtistProfile, removeArtistPhoto, updateArtistPrivate, saveArtistNotes, addPayout, deletePayout, recordClipRevenue, deleteClipRevenue, resolveRequest,
+  updateArtistProfile, removeArtistPhoto, updateArtistPrivate, saveArtistNotes, addPayout, deletePayout, recordClipRevenue, deleteClipRevenue, boostClip, endBoost, BOOST_TRIAL_DAYS, resolveRequest,
   updateInviteEmail, cancelInvite, inviteMessage, changeArtistEmail,
 } from '../lib/store'
 import { Bars } from './AdminOverview'
@@ -298,5 +298,58 @@ export function RequestsTab({ admin }) {
         </li>
       ))}</ul>
     </>
+  )
+}
+
+/** Clips à l'affiche : mise en avant d'un clip pour quelques jours (essai gratuit), avec les vues gagnées. */
+export function BoostManager({ admin }) {
+  const db = useDb()
+  const clips = db.tracks.filter((t) => isClip(t) && t.status === 'approved')
+  const [f, setF] = useState({ trackId: '', days: BOOST_TRIAL_DAYS, price: 0, note: '' })
+  const [err, setErr] = useState('')
+  const [msg, setMsg] = useState('')
+  const name = (t) => `${t.title} · ${db.artists.find((a) => a.id === t.artistId)?.name || ''}`
+  const now = Date.now()
+  const rows = [...db.boosts].sort((a, b) => b.start - a.start)
+  const go = async () => {
+    setErr(''); setMsg('')
+    try { await boostClip(admin, f); setMsg('Clip mis à l’affiche.'); setF({ ...f, trackId: '', note: '' }) } catch (e) { setErr(e.message) }
+  }
+  return (
+    <section className="panel">
+      <h3>Clips à l’affiche</h3>
+      <p className="muted small">Met un clip en tête de l’accueil et de la page Clips, avec la mention « À l’affiche ». Essai gratuit de {BOOST_TRIAL_DAYS} jours par défaut ; le prix reste à 0 tant qu’aucun tarif n’est décidé.</p>
+      {clips.length === 0 ? <p className="muted small">Aucun clip en ligne pour l’instant.</p> : (
+        <>
+          <div className="row wrap">
+            <label className="field grow"><span>Clip</span>
+              <select value={f.trackId} onChange={(e) => setF({ ...f, trackId: e.target.value })}>
+                <option value="">Choisir un clip…</option>
+                {clips.map((t) => <option key={t.id} value={t.id}>{name(t)}</option>)}
+              </select>
+            </label>
+            <label className="field"><span>Jours</span><input type="number" min="1" max="90" value={f.days} onChange={(e) => setF({ ...f, days: e.target.value })} /></label>
+            <label className="field"><span>Prix (FCFA)</span><input type="number" min="0" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></label>
+          </div>
+          {err && <p className="err" role="alert">{err}</p>}
+          {msg && <p className="ok" role="status">{msg}</p>}
+          <button className="btn buy" type="button" disabled={!f.trackId} onClick={go}>Mettre à l’affiche</button>
+        </>
+      )}
+      {rows.length > 0 && (
+        <ul className="tracks">{rows.map((b) => {
+          const t = db.tracks.find((x) => x.id === b.trackId)
+          const live = b.start <= now && b.end > now
+          const left = Math.max(0, Math.ceil((b.end - now) / 86400000))
+          const gained = Math.max(0, (t?.plays || 0) - b.playsAtStart)
+          return (
+            <li key={b.id} className="track simple">
+              <div className="tmeta"><b>{t ? name(t) : 'Clip supprimé'}</b><span>{live ? `En cours · ${left} jour(s) restant(s)` : `Terminée le ${dt(b.end)}`} · {gained} vue(s) gagnée(s) · {b.price ? fcfa(b.price) : 'offert'}</span></div>
+              {live && <button className="btn small ghost" type="button" onClick={async () => { try { await endBoost(admin, b.id) } catch (e) { setErr(e.message) } }}>Arrêter</button>}
+            </li>
+          )
+        })}</ul>
+      )}
+    </section>
   )
 }
