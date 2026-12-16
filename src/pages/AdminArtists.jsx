@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   useDb, fcfa, likeCount, currentCommission, artistBalance, artistCommission, PAYOUT_METHODS, REQUEST_KINDS, PLATFORMS, DISTRIBUTION, photoUrl, isClip,
-  updateArtistProfile, removeArtistPhoto, updateArtistPrivate, saveArtistNotes, addPayout, deletePayout, resolveRequest,
+  updateArtistProfile, removeArtistPhoto, updateArtistPrivate, saveArtistNotes, addPayout, deletePayout, recordClipRevenue, deleteClipRevenue, resolveRequest,
   updateInviteEmail, cancelInvite, inviteMessage, changeArtistEmail,
 } from '../lib/store'
 import { Bars } from './AdminOverview'
@@ -210,8 +210,42 @@ export function ArtistSheet({ admin, artist: a, onClose }) {
   )
 }
 
+/** Recettes des clips : le montant est réparti entre les clips selon leurs vues gagnées depuis la recette précédente. */
+function ClipRevenue({ admin }) {
+  const db = useDb()
+  const [f, setF] = useState({ label: '', amount: '', note: '' })
+  const [msg, setMsg] = useState('')
+  const [err, setErr] = useState('')
+  const go = async () => {
+    setErr(''); setMsg('')
+    try { await recordClipRevenue(admin, f); setF({ label: '', amount: '', note: '' }); setMsg('Recette répartie entre les clips.') } catch (e) { setErr(e.message) }
+  }
+  return (
+    <section className="panel">
+      <h3>Recettes des clips</h3>
+      <p className="muted small">Sponsoring ou publicité encaissés pour les clips. Le montant est réparti selon les vues gagnées depuis la recette précédente ; chaque artiste reçoit sa part après commission, visible dans son Studio.</p>
+      <div className="row wrap">
+        <label className="field grow"><span>Nom</span><input value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} placeholder="Sponsor Blue Energy, décembre" /></label>
+        <label className="field"><span>Montant (FCFA)</span><input type="number" min="1" inputMode="numeric" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} /></label>
+      </div>
+      <label className="field"><span>Note (facultatif)</span><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
+      {err && <p className="err" role="alert">{err}</p>}
+      {msg && <p className="ok" role="status">{msg}</p>}
+      <button className="btn buy" type="button" onClick={go}>Répartir entre les clips</button>
+      {db.clipCampaigns.length > 0 && (
+        <ul className="tracks">{db.clipCampaigns.map((c) => (
+          <li key={c.id} className="track simple">
+            <div className="tmeta"><b>{c.label} · {fcfa(c.amount)}</b><span>{dt(c.at)} · {db.clipEarnings.filter((e) => e.campaignId === c.id).length} clip(s){c.note ? ` · ${c.note}` : ''}</span></div>
+            <button className="btn small ghost" type="button" onClick={async () => { if (window.confirm('Supprimer cette recette ? Les parts des artistes seront retirées.')) { try { await deleteClipRevenue(admin, c.id) } catch (e) { setErr(e.message) } } }}>Supprimer</button>
+          </li>
+        ))}</ul>
+      )}
+    </section>
+  )
+}
+
 /** Vue d'ensemble des sommes dues à tous les artistes. */
-export function PayoutsTab({ onOpen }) {
+export function PayoutsTab({ onOpen, admin }) {
   const db = useDb()
   const rows = db.artists.map((a) => ({ a, ...artistBalance(db, a.id) })).sort((x, y) => y.due - x.due)
   const tot = rows.reduce((s, r) => ({ net: s.net + r.net, paid: s.paid + r.paid, due: s.due + r.due }), { net: 0, paid: 0, due: 0 })
@@ -223,6 +257,7 @@ export function PayoutsTab({ onOpen }) {
         <div className="stat hi"><span>À verser</span><b>{fcfa(tot.due)}</b></div>
       </div>
       <button className="btn small ghost" type="button" onClick={() => download('reversements-vibestore.csv', [['Artiste', 'Ventes', 'CA FCFA', 'Part artiste', 'Versé', 'Reste dû', 'Moyen', 'Numéro'], ...rows.map((r) => [r.a.name, r.sales, r.gross, r.net, r.paid, r.due, methodLabel(db.priv[r.a.id]?.payoutMethod || 'momo'), db.priv[r.a.id]?.payoutNumber || ''])])}>Exporter (CSV)</button>
+      <ClipRevenue admin={admin} />
       {rows.length ? (
         <ul className="tracks">{rows.map((r) => (
           <li key={r.a.id} className="track simple">

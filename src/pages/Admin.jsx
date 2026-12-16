@@ -454,7 +454,7 @@ export default function Admin() {
       )}
 
       {tab === 'inscrits' && <MembersTab db={db} admin={user} />}
-      {tab === 'reversements' && <PayoutsTab onOpen={openSheet} />}
+      {tab === 'reversements' && <PayoutsTab onOpen={openSheet} admin={user} />}
       {tab === 'demandes' && <RequestsTab admin={user} />}
 
       {tab === 'annonces' && <AnnounceForm admin={user} />}

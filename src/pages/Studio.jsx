@@ -110,9 +110,26 @@ export default function Studio() {
           <div className="stat"><span>Déjà versé</span><b>{fcfa(bal.paid)}</b></div>
           <div className="stat hi"><span>Reste à recevoir</span><b>{fcfa(bal.due)}</b></div>
         </div>
+        {bal.clipNet > 0 && <p className="muted small">Dont clips : {fcfa(bal.clipNet)} (recettes de sponsoring et publicité).</p>}
         <p className="muted small">Commission VibeStore : {pct} %.{priv?.payoutNumber ? ` Versement sur ${methodLabel(priv.payoutMethod)} · ${priv.payoutNumber}.` : ' Ton numéro de versement n’est pas encore enregistré : écris-le-nous ci-dessous.'}</p>
         <h3>Ventes sur 30 jours</h3>
         <Bars data={series} />
+        <h3>Mes clips</h3>
+        <p className="muted small">Les vues sur VibeStore ne sont pas payées en elles-mêmes. Quand VibeStore encaisse un sponsoring ou une publicité pour les clips, ta part est calculée selon tes vues.</p>
+        {(() => {
+          const ce = db.clipEarnings.filter((x) => x.artistId === artist.id)
+          const clipsOf = tracks.filter(isClip)
+          return (
+            <>
+              {clipsOf.length > 0 && <ul className="tracks">{clipsOf.map((t) => (
+                <li key={t.id} className="track simple"><div className="tmeta"><b>{t.title}</b><span>{t.plays || 0} vues · {fcfa(ce.filter((x) => x.trackId === t.id).reduce((a, x) => a + x.amount, 0))} gagnés</span></div></li>
+              ))}</ul>}
+              {ce.length > 0 ? <ul className="tracks">{ce.map((x) => (
+                <li key={x.id} className="track simple"><div className="tmeta"><b>{fcfa(x.amount)} · {x.title}</b><span>{dt(x.at)} · {x.views} vues comptées · {100 - x.commissionPct} % de {fcfa(x.gross)}</span></div></li>
+              ))}</ul> : <p className="muted small">Aucune recette de clip pour l’instant.</p>}
+            </>
+          )
+        })()}
         {payouts.length > 0 && (
           <>
             <h3>Mes versements</h3>

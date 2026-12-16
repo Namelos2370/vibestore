@@ -653,3 +653,78 @@ end $$;
 drop trigger if exists release_artist_moves on public.releases;
 create trigger release_artist_moves after update of artist_id on public.releases
   for each row execute function public.release_artist_moves();
+
+-- ============================================================
+-- v1.7 : recettes des clips (sponsoring, publicité) réparties selon les vues
+--  - l'admin enregistre une recette ; la fonction la répartit entre les clips
+--    au prorata des vues gagnées depuis la recette précédente
+--  - la part de l'artiste = recette du clip x (1 - commission de l'artiste)
+--  - l'artiste ne voit que ses propres lignes
+-- ============================================================
+create table if not exists public.clip_campaigns (
+  id uuid primary key default gen_random_uuid(),
+  label text not null check (length(label) between 1 and 120),
+  amount integer not null check (amount > 0),
+  note text not null default '',
+  created_at timestamptz not null default now()
+);
+create table if not exists public.clip_earnings (
+  id uuid primary key default gen_random_uuid(),
+  campaign_id uuid not null references public.clip_campaigns(id) on delete cascade,
+  artist_id uuid not null references public.artists(id) on delete cascade,
+  track_id uuid references public.tracks(id) on delete set null,
+  title text not null default '',
+  views integer not null default 0,
+  views_total integer not null default 0,
+  commission_pct numeric(5,2) not null,
+  amount_gross integer not null default 0,
+  amount_artist integer not null default 0,
+  created_at timestamptz not null default now()
+);
+alter table public.clip_campaigns enable row level security;
+alter table public.clip_earnings enable row level security;
+drop policy if exists "recettes clips: admin" on public.clip_campaigns;
+drop policy if exists "gains clips: admin" on public.clip_earnings;
+drop policy if exists "gains clips: lecture artiste" on public.clip_earnings;
+create policy "recettes clips: admin" on public.clip_campaigns for all using (public.is_admin()) with check (public.is_admin());
+create policy "gains clips: admin" on public.clip_earnings for all using (public.is_admin()) with check (public.is_admin());
+create policy "gains clips: lecture artiste" on public.clip_earnings for select
+  using (exists (select 1 from public.artists a where a.id = artist_id and a.user_id = auth.uid()));
+
+create or replace function public.record_clip_campaign(p_label text, p_amount integer, p_note text default '')
+returns integer language plpgsql security definer set search_path = public as $$
+declare
+  s public.settings%rowtype;
+  pct numeric;
+  cid uuid;
+  total bigint := 0;
+  n integer := 0;
+  r record;
+  apct numeric;
+  share integer;
+begin
+  if not public.is_admin() then raise exception 'Réservé à l''administrateur.'; end if;
+  if p_amount is null or p_amount <= 0 then raise exception 'Indique un montant positif.'; end if;
+  if coalesce(trim(p_label), '') = '' then raise exception 'Donne un nom à cette recette (ex. Sponsor Blue Energy, décembre).'; end if;
+  select * into s from public.settings where id = 1;
+  pct := case when now() < s.launch_at + make_interval(months => s.promo_months) then s.promo_commission_pct else s.commission_pct end;
+
+  create temp table _clipviews on commit drop as
+    select t.id as track_id, t.artist_id, t.title, t.plays,
+           t.plays - coalesce((select max(e.views_total) from public.clip_earnings e where e.track_id = t.id), 0) as delta
+    from public.tracks t where t.media = 'clip' and t.status = 'approved';
+  select coalesce(sum(delta), 0) into total from _clipviews where delta > 0;
+  if total <= 0 then raise exception 'Aucune nouvelle vue de clip à répartir depuis la dernière recette.'; end if;
+
+  insert into public.clip_campaigns (label, amount, note) values (trim(p_label), p_amount, coalesce(trim(p_note), '')) returning id into cid;
+  for r in select * from _clipviews where delta > 0 loop
+    select coalesce((select commission_pct from public.artist_private where artist_id = r.artist_id), pct) into apct;
+    share := round(p_amount::numeric * r.delta / total);
+    insert into public.clip_earnings (campaign_id, artist_id, track_id, title, views, views_total, commission_pct, amount_gross, amount_artist)
+    values (cid, r.artist_id, r.track_id, r.title, r.delta, r.plays, apct, share, round(share * (1 - apct / 100.0)));
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.record_clip_campaign(text, integer, text) from public, anon;
+grant execute on function public.record_clip_campaign(text, integer, text) to authenticated;
