@@ -991,3 +991,16 @@ language sql stable security definer set search_path = public as $$
   where v.contest_id = p_contest and v.status = 'paid' and (public.contest_owner(p_contest) or public.is_admin());
 $$;
 grant execute on function public.contest_money(uuid) to authenticated;
+
+-- ============================================================
+-- v1.10 : chacun peut modifier son nom et sa ville (jamais son rôle ni son statut)
+-- ============================================================
+create or replace function public.update_my_profile(p_name text, p_city text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Connecte-toi.'; end if;
+  if length(trim(coalesce(p_name, ''))) < 2 then raise exception 'Entre ton nom (2 caractères minimum).'; end if;
+  update public.profiles set name = left(trim(p_name), 80), city = left(trim(coalesce(p_city, '')), 80) where id = auth.uid();
+end $$;
+revoke execute on function public.update_my_profile(text, text) from public, anon;
+grant execute on function public.update_my_profile(text, text) to authenticated;

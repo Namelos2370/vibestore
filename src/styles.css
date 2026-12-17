@@ -501,3 +501,7 @@ textarea{width:100%;font:inherit;color:inherit;background:var(--surface);border:
 .pwwrap input { width: 100%; padding-right: 52px; }
 .pweye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; display: grid; place-items: center; background: transparent; border: 0; color: var(--muted); cursor: pointer; border-radius: 10px; }
 .pweye[aria-pressed='true'] { color: var(--violet); }
+
+.acct h3 { margin-top: 16px; }
+.profilehead { display: flex; gap: 16px; align-items: center; }
+.profilehead .avatar { width: 64px; height: 64px; border-radius: 50%; background: var(--violet); color: #fff; display: grid; place-items: center; font: 800 28px var(--display); flex: none; }

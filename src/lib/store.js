@@ -1332,3 +1332,31 @@ export async function payVotes(user, candidateId, qty, methodId, phone, onStatus
   if (status === 'failed') throw new Error('Paiement refusé ou annulé. Aucun montant n’a été débité.')
   throw new Error('Pas de validation reçue. Si ton compte a été débité, écris-nous : le vote sera vérifié.')
 }
+
+/* ---------- Mon compte ---------- */
+export async function updateMyProfile(user, { name, city }) {
+  if (!user) throw new Error('Connecte-toi.')
+  const n = (name || '').trim()
+  if (n.length < 2) throw new Error('Entre ton nom (2 caractères minimum).')
+  if (REMOTE) { must(await supabase.rpc('update_my_profile', { p_name: n, p_city: city || '' })); return refresh() }
+  const u = db.users.find((x) => x.id === user.id)
+  if (u) { u.name = n.slice(0, 80); u.city = (city || '').trim().slice(0, 80); save() }
+}
+/** Mot de passe : change celui du compte connecté (vraie base seulement). */
+export async function changeMyPassword(password) {
+  if (!REMOTE) throw new Error('Disponible avec la vraie base.')
+  if (!password || password.length < 8) throw new Error('Le mot de passe doit contenir au moins 8 caractères.')
+  return setNewPassword(password)
+}
+/** Résumé d'activité d'un utilisateur : achats, votes, concours organisés. */
+export function myActivity(d, user) {
+  if (!user) return { buys: 0, spent: 0, votes: 0, voted: 0, contests: 0, liked: 0 }
+  const pu = (d.purchases || []).filter((p) => p.userId === user.id && (!p.status || p.status === 'paid'))
+  const cv = (d.contestVotes || []).filter((v) => v.userId === user.id && v.status === 'paid')
+  return {
+    buys: pu.length, spent: pu.reduce((t, p) => t + (p.amount || 0), 0),
+    votes: cv.reduce((t, v) => t + v.qty, 0), voted: cv.reduce((t, v) => t + v.amount, 0),
+    contests: (d.contests || []).filter((c) => c.ownerId === user.id).length,
+    liked: myLikes(d, user).length,
+  }
+}
