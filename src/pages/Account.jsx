@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
+import { PasswordInput } from '../components/ui'
 import { ThemeSwitch } from '../components/Layout'
 import { useUser, signOut, signIn, signUp, trialDaysLeft, useRecovery, sendPasswordReset, setNewPassword } from '../lib/store'
 
@@ -55,7 +56,7 @@ export default function Account() {
       <>
         <h1 className="h1">Nouveau mot de passe</h1>
         <form className="panel form" onSubmit={saveNew}>
-          <label className="field"><span>Nouveau mot de passe</span><input id="newpw" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></label>
+          <label className="field"><span>Nouveau mot de passe</span><PasswordInput id="newpw" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></label>
           {err && <p className="err" role="alert">{err}</p>}
           {info && <p className="ok" role="status">{info}</p>}
           <button className="btn buy wide" type="submit">Enregistrer</button>
@@ -127,7 +128,7 @@ export default function Account() {
         {mode === 'up' && <label className="field"><span>Nom</span><input id="name" value={f.name} onChange={set('name')} autoComplete="name" /></label>}
         {mode === 'up' && <label className="field"><span>Ville <small className="muted">(facultatif)</small></span><input id="city" value={f.city} onChange={set('city')} autoComplete="address-level2" /></label>}
         <label className="field"><span>Email</span><input id="email" type="email" value={f.email} onChange={set('email')} autoComplete="email" /></label>
-        <label className="field"><span>Mot de passe</span><input id="password" type="password" value={f.password} onChange={set('password')} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} minLength={mode === 'up' ? 8 : undefined} />{mode === 'up' && <small className="muted">8 caractères minimum</small>}</label>
+        <label className="field"><span>Mot de passe</span><PasswordInput id="password" value={f.password} onChange={set('password')} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} />{mode === 'up' && <small className="muted">8 caractères minimum</small>}</label>
         {mode === 'up' && <label className="check"><input id="agree" type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> <span>J’accepte les <Link to="/conditions">conditions d’utilisation</Link> et la <Link to="/confidentialite">politique de confidentialité</Link>.</span></label>}
         {err && <p className="err" role="alert">{err}</p>}
         {info && <p className="ok" role="status">{info}</p>}

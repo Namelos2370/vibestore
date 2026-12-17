@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { useApp } from '../lib/AppContext'
 import { useDb, useUser, owns, fcfa, mmss, coverUrl, purchasesOn, isClip, isFeatured } from '../lib/store'
@@ -150,5 +151,20 @@ export function PromoCard({ p, onView }) {
       <PromoMedia url={p.videoUrl} onPlay={() => onView && onView(p.id)} />
       <div className="clipbody"><PromoTag p={p} /><b>{p.title}</b><PromoCta p={p} /></div>
     </article>
+  )
+}
+
+/** Champ mot de passe avec bouton œil pour voir ce qu'on tape. */
+export function PasswordInput({ id, value, onChange, autoComplete }) {
+  const [show, setShow] = useState(false)
+  return (
+    <span className="pwwrap">
+      <input id={id} type={show ? 'text' : 'password'} value={value} onChange={onChange} autoComplete={autoComplete} autoCapitalize="none" spellCheck={false} />
+      <button type="button" className="pweye" aria-label={show ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} aria-pressed={show} onClick={() => setShow(!show)}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />{show && <path d="M4 4l16 16" />}
+        </svg>
+      </button>
+    </span>
   )
 }
