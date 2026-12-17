@@ -138,7 +138,6 @@ function MyAccount({ user, nav }) {
         </section>
       )}
 
-      <button className="btn ghost" type="button" onClick={() => { signOut(); nav('/') }}>Se déconnecter</button>
     </>
   )
 }
