@@ -22,7 +22,6 @@ function VotePanel({ c, cand, onClose }) {
   const total = n * c.votePrice
   async function pay() {
     setErr('')
-    if (!user) return
     if (!(n >= 1 && n <= 1000)) { setErr('Choisis entre 1 et 1000 votes.'); return }
     if (livePayments(db) && needsPhone && !/^(\+?237)?\s?6\d{8}$/.test(phone.replace(/\s/g, ''))) { setErr('Entre un numéro camerounais valide, par exemple 6 70 00 00 00.'); return }
     setBusy(true)
@@ -40,8 +39,6 @@ function VotePanel({ c, cand, onClose }) {
           <p className="ok" role="status">Merci ! {n} vote{n > 1 ? 's' : ''} ajouté{n > 1 ? 's' : ''} pour {cand.name}.</p>
           <button className="btn ghost" type="button" onClick={onClose}>Fermer</button>
         </>
-      ) : !user ? (
-        <p>Pour voter, <Link to="/compte">connecte-toi ou crée ton compte gratuit</Link> : cela évite les fraudes et protège le concours.</p>
       ) : (
         <>
           <div className="packs" role="radiogroup" aria-label="Nombre de votes">
@@ -56,7 +53,7 @@ function VotePanel({ c, cand, onClose }) {
           {err && <p className="err" role="alert">{err}</p>}
           {info && <p className="ok" role="status">{info}</p>}
           <button className="btn buy wide" type="button" disabled={busy || !methods.length || !n} onClick={pay}>{busy ? 'Validation en cours…' : `Payer ${fcfa(total)}`}</button>
-          <p className="muted small">{livePayments(db) ? 'Paiement sécurisé par Mobile Money. Les votes payés ne sont pas remboursables.' : 'Démonstration : le paiement est simulé, rien n’est débité.'}</p>
+          <p className="muted small">{livePayments(db) ? 'Pas besoin de compte pour voter. Paiement sécurisé par Mobile Money ; les votes payés ne sont pas remboursables.' : 'Démonstration : le paiement est simulé, rien n’est débité.'}</p>
         </>
       )}
     </section>

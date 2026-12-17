@@ -1,7 +1,55 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useDb, featuredFirst, catalog, fcfa, trialDaysLeft, myLikes, myArtist, likeCount, owns } from '../lib/store'
+import { useDb, myContests, contestState, contestMoney, contestResults, featuredFirst, catalog, fcfa, trialDaysLeft, myLikes, myArtist, likeCount, owns } from '../lib/store'
 import { PartnerBand } from '../components/BlueEnergy'
 import { AlbumCard, TrackRow, Empty, ClipCard } from '../components/ui'
+import { Pic, stateLabel, timeLeft } from '../components/contest'
+
+
+/** Tableau de bord organisateur : apparaît dès qu'un premier concours a été validé. */
+function OrganizerBoard({ user }) {
+  const db = useDb()
+  const list = myContests(db, user)
+  const [copied, setCopied] = useState('')
+  async function share(c) {
+    const url = `${location.origin}/concours/${c.id}`
+    try { if (navigator.share) await navigator.share({ title: c.title, url }); else { await navigator.clipboard.writeText(url); setCopied(c.id); setTimeout(() => setCopied(''), 2000) } } catch { /* annulé */ }
+  }
+  const total = list.reduce((t, c) => { const m = contestMoney(db, c.id); return { votes: t.votes + m.votes, due: t.due + m.due, net: t.net + m.net } }, { votes: 0, due: 0, net: 0 })
+  return (
+    <section className="panel orgboard">
+      <span className="eyebrow">Espace organisateur</span>
+      <div className="stats">
+        <div className="stat"><span>Votes reçus</span><b>{total.votes.toLocaleString('fr-FR')}</b></div>
+        <div className="stat"><span>Tes revenus</span><b>{fcfa(total.net)}</b></div>
+        <div className="stat"><span>Reste à recevoir</span><b>{fcfa(total.due)}</b></div>
+      </div>
+      <ul className="clist">
+        {list.map((c) => {
+          const st = contestState(c), r = contestResults(db, c), m = contestMoney(db, c.id)
+          return (
+            <li key={c.id} className="citem">
+              <Pic path={c.coverPath} name={c.title} />
+              <div className="cinfo">
+                <b>{c.title}</b>
+                <span className="muted small">{stateLabel(c, st)}{st === 'live' ? ` · fin dans ${timeLeft(c.end)}` : ''} · {r.list.length} candidats · {m.votes} vote(s)</span>
+                {r.list[0] && m.votes > 0 && <span className="small">En tête : {r.list[0].name} ({r.list[0].pct} %)</span>}
+              </div>
+              <div className="row wrap">
+                <Link className="btn buy small" to={`/organisateur?c=${c.id}`}>Gérer</Link>
+                {(c.status === 'live' || c.status === 'closed') && <button className="btn ghost small" type="button" onClick={() => share(c)}>{copied === c.id ? 'Lien copié' : 'Partager'}</button>}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      <div className="row wrap">
+        <Link className="btn ghost small" to="/organisateur">Créer un autre concours</Link>
+        <Link className="btn ghost small" to="/billets">Billetterie (bientôt)</Link>
+      </div>
+    </section>
+  )
+}
 
 // Accueil des personnes connectées (la page publique reste pour les visiteurs).
 export default function Dashboard({ user }) {
@@ -13,6 +61,7 @@ export default function Dashboard({ user }) {
   const liked = myLikes(db, user).map((id) => allTracks.find((t) => t.id === id)).filter(Boolean).slice(0, 4)
   const mine = tracks.filter((t) => owns(db, user, { type: 'track', id: t.id })).slice(0, 4)
   const myClips = clips.filter((t) => owns(db, user, { type: 'track', id: t.id })).slice(0, 3)
+  const isOrganizer = myContests(db, user).some((c) => c.status === 'live' || c.status === 'closed')
   const days = trialDaysLeft(user)
   const artist = user.role === 'artist' ? myArtist(db, user) : null
   const artistTracks = artist ? allTracks.filter((t) => t.artistId === artist.id) : []
@@ -32,6 +81,7 @@ export default function Dashboard({ user }) {
         {user.role === 'listener' && days > 0 && <span className="badge">Essai gratuit : {days} jour(s) restant(s)</span>}
         {user.role === 'listener' && days <= 0 && <span className="badge">Essai terminé : achète pour écouter en entier</span>}
       </div>
+      {isOrganizer && <OrganizerBoard user={user} />}
 
       {artist && (
         <div className="stats">

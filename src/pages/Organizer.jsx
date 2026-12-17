@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
 import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestResults, contestMoney, contestCommission, createContest, updateContest, submitContest, withdrawContest, deleteContest, saveCandidate, deleteCandidate, fcfa, PAYOUT_METHODS, MIN_VOTE_PRICE } from '../lib/store'
 import { Empty } from '../components/ui'
@@ -147,7 +147,8 @@ export default function Organizer() {
   usePageMeta({ title: 'Espace organisateur', description: 'Crée ton concours en ligne, reçois des votes payants et suis tes revenus.', noindex: true })
   const db = useDb()
   const user = useUser()
-  const [sel, setSel] = useState(null)
+  const [sp] = useSearchParams()
+  const [sel, setSel] = useState(sp.get('c'))
   const [creating, setCreating] = useState(false)
   if (!contestsOn(db)) return <Empty>Les concours ouvrent bientôt.</Empty>
   if (!user) return (

@@ -59,7 +59,7 @@ function MyAccount({ user, nav }) {
         <div className="row wrap">
           <Link className="btn buy" to="/explorer">Écouter de la musique</Link>
           <Link className="btn ghost" to="/bibliotheque">Ma musique</Link>
-          <Link className="btn ghost" to="/organisateur">Mes concours</Link>
+          <Link className="btn ghost" to="/organisateur">{act.contests > 0 ? 'Mes concours' : 'Organiser un concours'}</Link>
           {user.role === 'artist' && <Link className="btn ghost" to="/studio">Mon studio</Link>}
           {user.role === 'admin' && <Link className="btn ghost" to="/admin">Administration</Link>}
         </div>

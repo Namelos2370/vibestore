@@ -1292,7 +1292,7 @@ export async function recordContestPayout(admin, id, { amount, method, note }) {
 }
 /* Votes */
 function voteChecks(user, candidateId, qty) {
-  if (!user) throw new Error('Connecte-toi pour voter.')
+  // le compte est facultatif : on peut voter sans compte
   const n = Math.round(Number(qty))
   if (!(n >= 1 && n <= 1000)) throw new Error('Choisis entre 1 et 1000 votes.')
   const cd = db.candidates.find((x) => x.id === candidateId)
@@ -1309,13 +1309,12 @@ export const livePaymentsVotes = livePayments
 export async function castVotes(user, candidateId, qty, method) {
   const { n, c } = voteChecks(user, candidateId, qty)
   if (REMOTE) { must(await supabase.rpc('simulate_vote', { p_candidate: candidateId, p_qty: n, p_method: method || 'demo' })); return refresh() }
-  db.contestVotes.unshift({ id: uid('cv-'), contestId: c.id, candidateId, userId: user.id, qty: n, amount: n * c.votePrice, commissionPct: contestCommission(db, c.id), method: method || 'demo', status: 'paid', at: Date.now() }); save()
+  db.contestVotes.unshift({ id: uid('cv-'), contestId: c.id, candidateId, userId: user ? user.id : null, qty: n, amount: n * c.votePrice, commissionPct: contestCommission(db, c.id), method: method || 'demo', status: 'paid', at: Date.now() }); save()
 }
 /** Vote avec paiement Mobile Money réel. */
 export async function payVotes(user, candidateId, qty, methodId, phone, onStatus = () => {}) {
-  if (!user) throw new Error('Connecte-toi pour voter.')
   const { data: { session } } = await supabase.auth.getSession()
-  const H = { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }
+  const H = { 'Content-Type': 'application/json', ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) }
   let r
   try { r = await fetch('/api/vote-pay', { method: 'POST', headers: H, body: JSON.stringify({ candidate: candidateId, qty, method: methodId, phone }) }) } catch { throw new Error('Connexion impossible. Vérifie ton réseau.') }
   const raw = await r.text().catch(() => '')

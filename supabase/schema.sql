@@ -1004,3 +1004,70 @@ begin
 end $$;
 revoke execute on function public.update_my_profile(text, text) from public, anon;
 grant execute on function public.update_my_profile(text, text) to authenticated;
+
+-- ============================================================
+-- v1.11 : voter SANS compte (le numéro Mobile Money sert de contrôle anti-abus)
+-- ============================================================
+alter table public.contest_votes add column if not exists voter_phone text;
+
+create or replace function public._vote_check(p_user uuid, p_candidate uuid, p_qty integer, out c public.contests, out cand public.contest_candidates, out pct numeric)
+language plpgsql security definer set search_path = public as $$
+declare s public.settings%rowtype;
+begin
+  select * into s from public.settings where id = 1;
+  if not s.contests_enabled then raise exception 'Les concours ne sont pas ouverts pour le moment.'; end if;
+  if p_user is not null and exists (select 1 from public.profiles where id = p_user and blocked) then raise exception 'Ce compte est suspendu.'; end if;
+  if p_qty is null or p_qty < 1 or p_qty > 1000 then raise exception 'Choisis entre 1 et 1000 votes.'; end if;
+  select * into cand from public.contest_candidates where id = p_candidate;
+  if not found then raise exception 'Candidat introuvable.'; end if;
+  select * into c from public.contests where id = cand.contest_id;
+  if c.status <> 'live' then raise exception 'Ce concours n''est pas ouvert aux votes.'; end if;
+  if now() < c.starts_at then raise exception 'Les votes ne sont pas encore ouverts.'; end if;
+  if now() >= c.ends_at then raise exception 'Les votes sont terminés.'; end if;
+  select coalesce((select commission_pct from public.contest_private where contest_id = c.id), s.vote_commission_pct) into pct;
+end $$;
+revoke execute on function public._vote_check(uuid, uuid, integer) from public, anon, authenticated;
+
+-- Vote simulé (démonstration) : ouvert aux visiteurs sans compte.
+create or replace function public.simulate_vote(p_candidate uuid, p_qty integer, p_method text) returns public.contest_votes
+language plpgsql security definer set search_path = public as $$
+declare
+  s public.settings%rowtype;
+  chk record;
+  row public.contest_votes%rowtype;
+begin
+  select * into s from public.settings where id = 1;
+  if not s.demo_payments then raise exception 'Le paiement réel est activé : utilise le paiement Mobile Money.'; end if;
+  select * into chk from public._vote_check(auth.uid(), p_candidate, p_qty);
+  insert into public.contest_votes (contest_id, candidate_id, user_id, qty, amount, commission_pct, method, status)
+    values ((chk.c).id, p_candidate, auth.uid(), p_qty, p_qty * (chk.c).vote_price, chk.pct, coalesce(p_method, 'demo'), 'paid') returning * into row;
+  return row;
+end $$;
+grant execute on function public.simulate_vote(uuid, integer, text) to anon, authenticated;
+
+drop function if exists public.create_pending_vote(uuid, uuid, integer, text, text);
+create or replace function public.create_pending_vote(p_user uuid, p_candidate uuid, p_qty integer, p_method text, p_ref text, p_phone text default null) returns public.contest_votes
+language plpgsql security definer set search_path = public as $$
+declare
+  s public.settings%rowtype;
+  chk record;
+  row public.contest_votes%rowtype;
+begin
+  select * into s from public.settings where id = 1;
+  if s.demo_payments then raise exception 'Le paiement réel n''est pas activé.'; end if;
+  if not exists (select 1 from jsonb_array_elements(s.payment_methods) m where m->>'id' = p_method and (m->>'enabled')::boolean) then
+    raise exception 'Choisis un moyen de paiement disponible.';
+  end if;
+  select * into chk from public._vote_check(p_user, p_candidate, p_qty);
+  -- anti-abus : pas plus de 5 demandes en attente en 10 minutes pour un même numéro
+  if p_phone is not null and (select count(*) from public.contest_votes where voter_phone = p_phone and status = 'pending' and created_at > now() - interval '10 minutes') >= 5 then
+    raise exception 'Trop de tentatives. Réessaie dans quelques minutes.';
+  end if;
+  if p_user is not null then update public.contest_votes set status = 'failed' where user_id = p_user and status = 'pending'; end if;
+  if p_phone is not null then update public.contest_votes set status = 'failed' where voter_phone = p_phone and status = 'pending' and created_at < now() - interval '3 minutes'; end if;
+  insert into public.contest_votes (contest_id, candidate_id, user_id, qty, amount, commission_pct, method, provider_ref, status, voter_phone)
+    values ((chk.c).id, p_candidate, p_user, p_qty, p_qty * (chk.c).vote_price, chk.pct, p_method, p_ref, 'pending', p_phone) returning * into row;
+  return row;
+end $$;
+revoke execute on function public.create_pending_vote(uuid, uuid, integer, text, text, text) from public, anon, authenticated;
+grant execute on function public.create_pending_vote(uuid, uuid, integer, text, text, text) to service_role;

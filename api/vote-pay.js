@@ -7,8 +7,7 @@ async function run(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST seulement' })
   const e = env()
   if (!configured(e)) return res.status(503).json({ error: 'Le paiement n’est pas encore configuré sur le serveur.' })
-  const user = await userFromToken(req)
-  if (!user) return res.status(401).json({ error: 'Connecte-toi pour voter.' })
+  const user = await userFromToken(req) // compte facultatif : on peut voter sans compte
   const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}
   const method = body.method === 'om' ? 'om' : body.method === 'momo' ? 'momo' : ''
   const phone = String(body.phone || '').replace(/[\s+]/g, '').replace(/^237/, '')
@@ -21,7 +20,7 @@ async function run(req, res) {
 
   const ref = crypto.randomUUID()
   // le prix vient de la base, jamais du navigateur
-  const rpc = await fetch(`${SB_URL}/rest/v1/rpc/create_pending_vote`, { method: 'POST', headers: serviceHeaders(e.service), body: JSON.stringify({ p_user: user.id, p_candidate: cand, p_qty: qty, p_method: method, p_ref: ref }) })
+  const rpc = await fetch(`${SB_URL}/rest/v1/rpc/create_pending_vote`, { method: 'POST', headers: serviceHeaders(e.service), body: JSON.stringify({ p_user: user ? user.id : null, p_phone: phone, p_candidate: cand, p_qty: qty, p_method: method, p_ref: ref }) })
   const row = await rpc.json().catch(() => null)
   if (!rpc.ok) {
     const m = (row && row.message) || ''
@@ -31,11 +30,11 @@ async function run(req, res) {
   const total = row && row.amount
   if (!(total > 0)) return res.status(400).json({ error: 'Montant invalide.' })
 
-  const prof = await fetch(`${SB_URL}/rest/v1/profiles?id=eq.${user.id}&select=name`, { headers: serviceHeaders(e.service) }).then((r) => r.json()).catch(() => [])
+  const prof = user ? await fetch(`${SB_URL}/rest/v1/profiles?id=eq.${user.id}&select=name`, { headers: serviceHeaders(e.service) }).then((r) => r.json()).catch(() => []) : []
   const origin = process.env.PUBLIC_URL || `https://${req.headers['x-forwarded-host'] || req.headers.host}`
   let tx
   try {
-    tx = await startTransaction({ ref, amount: total, phone, method, email: user.email, name: prof?.[0]?.name, callback: `${origin}/api/pay-callback` })
+    tx = await startTransaction({ ref, amount: total, phone, method, email: user ? user.email : '', name: prof?.[0]?.name, callback: `${origin}/api/pay-callback` })
   } catch (err) {
     console.error('[vote-pay] réseau', err)
     await finalize(ref, false)
