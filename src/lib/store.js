@@ -743,9 +743,28 @@ let seen = seenAt()
 function addNotification({ title, body, url }) {
   db.notifications.unshift({ id: uid('n-'), title, body: body || '', url: url || '/', at: Date.now() })
 }
+/** Alertes personnelles (organisateur / admin), calculées à partir des données déjà chargées. */
+export function personalAlerts(d, user) {
+  if (!user) return []
+  const out = []
+  const mine = (d.contests || []).filter((c) => c.ownerId === user.id)
+  const day = Date.now() - 864e5
+  for (const c of mine) {
+    const url = `/organisateur?c=${c.id}`
+    ;(d.applications || []).filter((a) => a.contestId === c.id && a.status === 'pending')
+      .forEach((a) => out.push({ id: 'app-' + a.id, title: `Nouvelle inscription : ${a.name}`, body: `${c.title} · à accepter ou refuser`, url, at: a.at }))
+    const recent = (d.contestVotes || []).filter((v) => v.contestId === c.id && v.status === 'paid' && v.at > day)
+    if (recent.length) out.push({ id: 'votes-' + c.id, title: `${recent.reduce((n, v) => n + (v.qty || 0), 0)} votes payés en 24 h`, body: c.title, url, at: Math.max(...recent.map((v) => v.at)) })
+    if (c.status === 'rejected') out.push({ id: 'rej-' + c.id, title: 'Concours refusé', body: `${c.title}${c.rejectReason ? ' : ' + c.rejectReason : ''}`, url, at: c.createdAt })
+  }
+  if (user.role === 'admin') (d.contests || []).filter((c) => c.status === 'pending')
+    .forEach((c) => out.push({ id: 'val-' + c.id, title: 'Concours à valider', body: c.title, url: '/admin', at: c.createdAt }))
+  return out.sort((a, b) => b.at - a.at)
+}
 export function useUnread() {
   useSyncExternalStore(subscribe, () => version)
-  return db.notifications.filter((n) => n.at > seen).length
+  const a = useUser()
+  return db.notifications.filter((n) => n.at > seen).length + personalAlerts(db, a).filter((n) => n.at > seen).length
 }
 export function markSeen() {
   seen = Date.now()

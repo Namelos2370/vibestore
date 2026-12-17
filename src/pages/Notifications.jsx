@@ -1,7 +1,7 @@
 import { usePageMeta } from '../lib/seo'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useDb, markSeen, enablePush, pushSupport } from '../lib/store'
+import { useDb, useUser, markSeen, enablePush, pushSupport, personalAlerts } from '../lib/store'
 import { Empty } from '../components/ui'
 
 const ago = (t) => {
@@ -16,6 +16,8 @@ const ago = (t) => {
 export default function Notifications() {
   usePageMeta({ title: 'Notifications', description: 'Tes notifications VibeStore.', noindex: true })
   const db = useDb()
+  const user = useUser()
+  const items = [...personalAlerts(db, user), ...db.notifications].sort((a, b) => b.at - a.at)
   const nav = useNavigate()
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
@@ -38,9 +40,9 @@ export default function Notifications() {
         </section>
       )}
       {state === 'granted' && <p className="ok" role="status">Les notifications sont activées sur cet appareil.</p>}
-      {db.notifications.length ? (
+      {items.length ? (
         <ul className="tracks">
-          {db.notifications.map((n) => (
+          {items.map((n) => (
             <li key={n.id} className="track simple notif">
               <button className="linkbtn tmeta" type="button" onClick={() => (/^https?:/.test(n.url || '') ? window.open(n.url, '_blank', 'noopener') : nav(n.url || '/'))}>
                 <b>{n.title}</b>
