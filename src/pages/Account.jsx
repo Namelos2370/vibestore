@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
-import { useUser, signIn, signUp, trialDaysLeft, useRecovery, sendPasswordReset, setNewPassword } from '../lib/store'
+import { ThemeSwitch } from '../components/Layout'
+import { useUser, signOut, signIn, signUp, trialDaysLeft, useRecovery, sendPasswordReset, setNewPassword } from '../lib/store'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 // Anti-spam : champ piège, délai minimum de remplissage, limite de tentatives
@@ -71,8 +72,20 @@ export default function Account() {
           <p><b>{user.name}</b><br /><span className="muted">{user.email}</span></p>
           <p>Statut : {user.role === 'admin' ? 'Administrateur' : user.role === 'artist' ? 'Artiste (compte créé par VibeStore)' : 'Auditeur'}</p>
           <p>Essai gratuit des aperçus de 30 s : <b>{trialDaysLeft(user)} jour(s) restant(s)</b></p>
-          <button className="btn buy" type="button" onClick={() => nav('/explorer')}>Écouter de la musique</button>
+          <div className="row wrap">
+            <button className="btn buy" type="button" onClick={() => nav('/explorer')}>Écouter de la musique</button>
+            <Link className="btn ghost" to="/bibliotheque">Ma musique</Link>
+            <Link className="btn ghost" to="/organisateur">Mes concours</Link>
+            {user.role === 'artist' && <Link className="btn ghost" to="/studio">Mon studio</Link>}
+            {user.role === 'admin' && <Link className="btn ghost" to="/admin">Administration</Link>}
+          </div>
         </div>
+        <div className="panel">
+          <h2>Apparence</h2>
+          <p className="muted small">Auto suit le réglage de ton téléphone (clair le jour, sombre la nuit selon ses réglages).</p>
+          <ThemeSwitch />
+        </div>
+        <button className="btn ghost" type="button" onClick={() => { signOut(); nav('/') }}>Se déconnecter</button>
       </>
     )
   }

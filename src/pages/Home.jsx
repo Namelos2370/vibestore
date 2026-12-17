@@ -36,13 +36,6 @@ export default function Home() {
         {trending.length ? <ul className="tracks">{trending.map((t) => <TrackRow key={t.id} t={t} />)}</ul> : <Empty>Les premiers titres arrivent bientôt.</Empty>}
       </section>
 
-      {clips.length > 0 && (
-        <section>
-          <h2>Clips</h2>
-          <div className="clipgrid">{featuredFirst(db, [...clips].sort((a, b) => (b.plays || 0) - (a.plays || 0))).slice(0, 3).map((t) => <ClipCard key={t.id} t={t} />)}</div>
-          <p className="muted small"><Link to="/clips">Tous les clips</Link></p>
-        </section>
-      )}
 
       <section>
         <h2>Nouveautés</h2>

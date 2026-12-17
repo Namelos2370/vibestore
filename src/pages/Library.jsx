@@ -4,7 +4,7 @@ import { useDb, useUser, catalog, owns, fcfa, myLikes } from '../lib/store'
 import { trackAudioUrl } from '../lib/store'
 import { useState } from 'react'
 import { useOffline, saveOffline, removeOffline } from '../lib/offline'
-import { AlbumCard, TrackRow, Empty, ClipCard } from '../components/ui'
+import { AlbumCard, TrackRow, Empty, ClipCard, MusicTabs } from '../components/ui'
 
 export default function Library() {
   usePageMeta({ title: 'Ma musique', description: 'Ta musique achetée, écoutable aussi hors ligne.', noindex: true })
@@ -28,6 +28,7 @@ export default function Library() {
   return (
     <>
       <h1 className="h1">Ma musique</h1>
+      <MusicTabs />
       {sp.get('achat') === 'ok' && <p className="ok" role="status">Merci pour ton achat ! Tes titres sont disponibles en écoute complète et en téléchargement.</p>}
 
       {favTracks.length > 0 && (
@@ -81,7 +82,7 @@ export default function Library() {
               </div>
             ))}
           </div>
-        ) : <Empty>Tu n’as pas encore acheté de clip. <Link to="/clips">Voir les clips</Link></Empty>}
+        ) : <Empty>Tu n’as pas encore acheté de clip. <Link to="/explorer">Explorer le catalogue</Link></Empty>}
       </section>
       <section>
         <h2>Historique des achats</h2>

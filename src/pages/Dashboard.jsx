@@ -27,7 +27,7 @@ export default function Dashboard({ user }) {
       <h1 className="h1">Salut {first}</h1>
       <div className="row">
         <Link className="btn buy" to="/decouvrir">Découvrir</Link>
-        <Link className="btn ghost" to="/clips">Clips</Link>
+        <Link className="btn ghost" to="/concours">Concours</Link>
         {user.role === 'artist' && <Link className="btn ghost" to="/studio">Mon studio</Link>}
         {user.role === 'admin' && <Link className="btn ghost" to="/admin">Tableau de bord</Link>}
         {user.role === 'listener' && days > 0 && <span className="badge">Essai gratuit : {days} jour(s) restant(s)</span>}
@@ -89,11 +89,6 @@ export default function Dashboard({ user }) {
         {trending.length ? <ul className="tracks">{trending.map((t) => <TrackRow key={t.id} t={t} />)}</ul> : <Empty>Les premiers titres arrivent bientôt.</Empty>}
       </section>
 
-      <section>
-        <h2>Clips à voir</h2>
-        {clips.length ? <div className="clipgrid">{featuredFirst(db, [...clips].sort((a, b) => (b.plays || 0) - (a.plays || 0))).slice(0, 3).map((t) => <ClipCard key={t.id} t={t} />)}</div> : <Empty>Les premiers clips arrivent bientôt.</Empty>}
-        {clips.length > 0 && <p className="muted small"><Link to="/clips">Tous les clips</Link></p>}
-      </section>
       <PartnerBand />
     </>
   )

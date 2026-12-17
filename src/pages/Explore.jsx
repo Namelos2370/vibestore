@@ -30,7 +30,7 @@ export default function Explore() {
 
   return (
     <>
-      <h1 className="h1">Sons</h1>
+      <h1 className="h1">Musique</h1>
       <MediaSwitch />
       <label className="field">
         <span>Rechercher un titre, un album ou un artiste</span>

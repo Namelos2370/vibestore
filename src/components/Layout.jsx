@@ -1,12 +1,64 @@
-import { useEffect } from 'react'
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useApp } from '../lib/AppContext'
-import { autoPush, useDb, useUser, useUnread, signOut, openRequests, purchasesOn, contestsOn, trialDaysLeft, mmss, PREVIEW_SECONDS, fcfa } from '../lib/store'
-import { Cover } from './ui'
+import { autoPush, catalog, featuredFirst, owns, useDb, useUser, useUnread, signOut, openRequests, purchasesOn, contestsOn, trialDaysLeft, mmss, PREVIEW_SECONDS, fcfa } from '../lib/store'
+import { AddButton, Cover } from './ui'
 import InstallPrompt from './InstallPrompt'
 import { PoweredBy } from './BlueEnergy'
 import { Icon, Verified } from './Icon'
 import { openCookieSettings } from './CookieBanner'
+import { useTheme, THEMES } from '../lib/theme'
+
+export function ThemeSwitch() {
+  const [pref, setPref] = useTheme()
+  return (
+    <span className="themeseg" role="group" aria-label="Apparence">
+      {THEMES.map(([k, l]) => <button key={k} type="button" aria-pressed={pref === k} onClick={() => setPref(k)}>{l}</button>)}
+    </span>
+  )
+}
+
+
+/** Clip en publicité : proposé après quelques morceaux (jamais pendant l'écoute), avec « Passer » et achat du clip. */
+function ClipAd() {
+  const db = useDb()
+  const user = useUser()
+  const { track, ended, notice, play } = useApp()
+  const [ad, setAd] = useState(null)
+  const [canSkip, setCanSkip] = useState(false)
+  const count = useRef(0)
+  const last = useRef(0)
+  const seen = useRef(new Set())
+  const trigger = (ended ? 1 : 0) + (notice && notice.type === 'previewEnd' ? 1 : 0)
+  useEffect(() => {
+    if (!trigger) return
+    count.current += 1
+    if (count.current % 3 !== 0 || Date.now() - last.current < 180000) return
+    const { clips } = catalog(db)
+    const pool = clips.filter((c) => !owns(db, user, { type: 'track', id: c.id }) && c.id !== (track && track.id) && !seen.current.has(c.id))
+    const pick = featuredFirst(db, pool)[0]
+    if (!pick) return
+    seen.current.add(pick.id); last.current = Date.now(); setAd(pick); setCanSkip(false)
+  }, [ended, notice && notice.type]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!ad) return undefined
+    const a = setTimeout(() => setCanSkip(true), 3000)
+    const b = setTimeout(() => setAd(null), 25000)
+    return () => { clearTimeout(a); clearTimeout(b) }
+  }, [ad])
+  if (!ad) return null
+  return (
+    <div className="clipad" role="complementary" aria-label="Publicité : clip">
+      <Cover album={ad.album} size={52} />
+      <div className="clipadtxt"><span className="promotag">Publicité · Clip</span><b>{ad.title}</b><span className="muted small">{ad.artist.name}</span></div>
+      <div className="clipadbtn">
+        <button className="btn small buy" type="button" onClick={() => { play(ad); setAd(null) }}>Écouter l’extrait</button>
+        <AddButton type="track" id={ad.id} price={ad.price} compact />
+        <button className="btn small ghost" type="button" disabled={!canSkip} onClick={() => setAd(null)}>{canSkip ? 'Passer' : 'Passer (3 s)'}</button>
+      </div>
+    </div>
+  )
+}
 
 function Player() {
   const { track, playing, pos, mode, notice, setNotice, toggle, seek, addToCart, audioDuration } = useApp()
@@ -17,6 +69,7 @@ function Player() {
 
   return (
     <div className="player" role="region" aria-label="Lecteur">
+      <ClipAd />
       {notice && (
         <div className="notice">
           {notice.type === 'signup' && (<><span>Crée un compte pour écouter 30 secondes gratuites de chaque musique.</span><button className="btn small buy" type="button" onClick={() => { setNotice(null); nav('/compte') }}>Créer un compte</button></>)}
@@ -50,6 +103,8 @@ export default function Layout() {
   const { cart } = useApp()
   const nav = useNavigate()
   const unread = useUnread()
+  const { pathname } = useLocation()
+  const musicActive = ['/explorer', '/decouvrir', '/sessions', '/bibliotheque', '/sortie', '/artiste'].some((p) => pathname.startsWith(p))
 
   return (
     <>
@@ -58,20 +113,23 @@ export default function Layout() {
           <Link to="/" className="brand"><img src="/favicon.png" alt="" width="34" height="34" /><span>Vibe<b>Store</b></span></Link>
           <nav aria-label="Navigation principale">
             <NavLink to="/" end className="mhide">Accueil</NavLink>
-            <NavLink to="/decouvrir" className="mhide">Découvrir</NavLink>
-            <NavLink to="/clips" className="mhide">Clips</NavLink>
-            <NavLink to="/sessions" className="mhide">Sessions</NavLink>
+            <NavLink to="/explorer" className={'mhide' + (musicActive ? ' active' : '')}>Musique</NavLink>
             {contestsOn(db) && <NavLink to="/concours" className="mhide">Concours</NavLink>}
-            {user && <NavLink to="/bibliotheque" className="mhide">Ma musique</NavLink>}
-            {user && user.role === 'artist' && <NavLink to="/studio">Studio</NavLink>}
+            <NavLink to="/billets" className="mhide">Billets</NavLink>
+            {user && user.role === 'artist' && <NavLink to="/studio" className="mhide">Studio</NavLink>}
             {user && user.role === 'admin' && <NavLink to="/admin">Admin{openRequests(db) > 0 && <b className="dot inl">{openRequests(db)}</b>}</NavLink>}
             <NavLink to="/notifications" className="bell" aria-label={`Notifications${unread ? ` (${unread} nouvelles)` : ''}`}>
               <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 1112 0v6l1.5 2h-15L6 17zM10 21h4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
               {unread > 0 && <b className="dot">{unread > 9 ? '9+' : unread}</b>}
             </NavLink>
-            {purchasesOn(db) && <NavLink to="/panier" className="mhide">Panier ({cart.length})</NavLink>}
+            {purchasesOn(db) && (
+              <NavLink to="/panier" className="bell" aria-label={`Panier (${cart.length})`}>
+                <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2.5l2 11h10l2-8H7M9 20h.01M17 20h.01" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                {cart.length > 0 && <b className="dot">{cart.length}</b>}
+              </NavLink>
+            )}
             {user ? (
-              <button className="linkbtn" type="button" onClick={() => { signOut(); nav('/') }}>Sortir</button>
+              <NavLink to="/compte" className="mhide">Compte</NavLink>
             ) : (
               <NavLink to="/compte" className="signin">Connexion</NavLink>
             )}
@@ -81,6 +139,7 @@ export default function Layout() {
       <main className="wrap page"><Outlet /></main>
       <footer className="wrap foot">
         <span>© ETS VibeStore · Yaoundé, Cameroun</span>
+        <ThemeSwitch />
         <span className="footlinks">
           {contestsOn(db) && <Link to="/organisateur">Organiser un concours</Link>}
           <Link to="/conditions">Conditions</Link>
@@ -94,12 +153,12 @@ export default function Layout() {
       <nav className="tabbar" aria-label="Navigation mobile">
         {[
           ['/', 'Accueil', 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', true],
-          ['/decouvrir', 'Découvrir', 'M5 4h14v16H5zM9 9l6 3-6 3z'],
-          ['/clips', 'Clips', 'M4 6h12a2 2 0 012 2v8a2 2 0 01-2 2H4a2 2 0 01-2-2V8a2 2 0 012-2zm16 3l2-1v8l-2-1'],
-          [user ? '/bibliotheque' : '/compte', 'Ma musique', 'M5 4h14v16H5zM9 9h6M9 13h6'],
-          ['/panier', `Panier${cart.length ? ` (${cart.length})` : ''}`, 'M3 4h2.5l2 11h10l2-8H7M9 20h.01M17 20h.01'],
-        ].filter(([to]) => to !== '/panier' || purchasesOn(db)).map(([to, label, d, end]) => (
-          <NavLink key={label} to={to} end={!!end}>
+          ['/explorer', 'Musique', 'M9 18V6l10-2v12M6.5 20a2.5 2.5 0 100-5 2.5 2.5 0 000 5zm10-2a2.5 2.5 0 100-5 2.5 2.5 0 000 5z'],
+          ['/concours', 'Concours', 'M7 4h10v4a5 5 0 01-10 0V4zM5 5H3v2a3 3 0 003 3M19 5h2v2a3 3 0 01-3 3M12 13v4M8 20h8'],
+          ['/billets', 'Billets', 'M3 8a2 2 0 012-2h14a2 2 0 012 2v2a2 2 0 000 4v2a2 2 0 01-2 2H5a2 2 0 01-2-2v-2a2 2 0 000-4V8zM14 6v12'],
+          ['/compte', 'Compte', 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 20c0-4 4-6 8-6s8 2 8 6'],
+        ].filter(([to]) => to !== '/concours' || contestsOn(db)).map(([to, label, d, end]) => (
+          <NavLink key={label} to={to} end={!!end} className={label === 'Musique' && musicActive ? 'active' : undefined}>
             <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d={d} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
             <span>{label}</span>
           </NavLink>

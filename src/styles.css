@@ -17,6 +17,24 @@
   --body: 'Nunito Sans', 'Segoe UI', system-ui, sans-serif;
   color-scheme: dark;
 }
+/* Thème clair : mêmes violets, fonds et textes inversés (choisi par l'utilisateur ou par le téléphone). */
+:root[data-theme='light'] {
+  --bg: #F7F5FC; --surface: #FFFFFF; --surface2: #EFEBFA; --line: #D9D1EC;
+  --ink: #1B1530; --muted: #5A5376;
+  --violet: #7C3AED; --violet-d: #6D28D9; --teal: #0B766E; --buy: #7C3AED;
+  --danger: #C21E3A; --good: #0E7A4B;
+  color-scheme: light;
+}
+:root[data-theme='light'] .chip.warn { background: #FDE3E7; color: #8F1328; }
+:root[data-theme='light'] .badge.clip { background: #E8DEFF; color: #4B22A8; }
+:root[data-theme='light'] .cookies { border-color: var(--line); box-shadow: 0 10px 30px rgba(40, 20, 90, .18); }
+:root[data-theme='light'] .install { box-shadow: 0 10px 30px rgba(40, 20, 90, .18); }
+:root[data-theme='light'] .partner { color: #F3F0FB; }
+:root[data-theme='light'] .partner a { color: #7FC0FF; }
+:root[data-theme='light'] .cliptag, :root[data-theme='light'] .clipplay { color: #fff; }
+.themeseg { display: inline-flex; border: 1px solid var(--line); border-radius: 99px; overflow: hidden; }
+.themeseg button { background: transparent; border: 0; color: var(--muted); font: 700 14px var(--body); padding: 8px 14px; cursor: pointer; }
+.themeseg button[aria-pressed='true'] { background: var(--violet); color: #fff; }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
@@ -470,3 +488,11 @@ textarea{width:100%;font:inherit;color:inherit;background:var(--surface);border:
 .pre { white-space: pre-wrap; }
 .track.simple.col { display: block; }
 .stack { display: grid; gap: 10px; margin-top: 12px; }
+
+/* Clip en publicité dans le lecteur */
+.clipad { max-width: 980px; margin: 0 auto 8px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--violet); border-radius: 12px; padding: 8px 12px; }
+.clipad .cover { width: 52px; flex: none; }
+.clipadtxt { display: grid; gap: 2px; flex: 1 1 160px; min-width: 0; }
+.clipadtxt b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clipadbtn { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.clipadtxt .promotag { justify-self: start; }

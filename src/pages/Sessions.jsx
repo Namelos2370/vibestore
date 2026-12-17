@@ -1,7 +1,7 @@
 import { usePageMeta } from '../lib/seo'
 import { Link } from 'react-router-dom'
 import { useDb, catalog, likeCount } from '../lib/store'
-import { AlbumCard, Clip, Empty } from '../components/ui'
+import { AlbumCard, Clip, Empty, MusicTabs } from '../components/ui'
 import { PoweredBy } from '../components/BlueEnergy'
 
 // « Blue Energy Sessions » : les clips et les artistes les plus suivis, mis en avant par la marque partenaire.
@@ -19,6 +19,7 @@ export default function Sessions() {
       <span className="eyebrow">Avec Blue Energy</span>
       <h1 className="h1">Blue Energy Sessions</h1>
       <p className="lead">La scène d’ici, ses clips et ses artistes les plus écoutés, propulsés par Blue Energy.</p>
+      <MusicTabs />
       <PoweredBy />
       <section>
         <h2>Clips à voir</h2>

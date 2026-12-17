@@ -87,15 +87,19 @@ export function Clip({ url }) {
   )
 }
 
-/** Bascule claire entre l'espace des sons et celui des clips. */
-export function MediaSwitch() {
+/** Sous-menu de la section Musique : catalogue, découverte, sessions et achats. */
+export function MusicTabs() {
+  const user = useUser()
   return (
-    <div className="mediaswitch" role="tablist" aria-label="Type de contenu">
-      <NavLink to="/explorer" role="tab">Sons</NavLink>
-      <NavLink to="/clips" role="tab">Clips</NavLink>
+    <div className="mediaswitch" role="tablist" aria-label="Musique">
+      <NavLink to="/explorer" role="tab">Catalogue</NavLink>
+      <NavLink to="/decouvrir" role="tab">Découvrir</NavLink>
+      <NavLink to="/sessions" role="tab">Sessions</NavLink>
+      {user && <NavLink to="/bibliotheque" role="tab">Ma musique</NavLink>}
     </div>
   )
 }
+export const MediaSwitch = MusicTabs
 
 /** Carte d'un clip : affiche de la sortie, extrait de 30 s à l'écoute, achat. */
 export function ClipCard({ t }) {

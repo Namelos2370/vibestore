@@ -11,7 +11,7 @@ export default function NotFound() {
       <div className="row">
         <Link className="btn buy big" to="/">Retour à l’accueil</Link>
         <Link className="btn ghost big" to="/decouvrir">Découvrir les sons</Link>
-        <Link className="btn ghost big" to="/clips">Voir les clips</Link>
+        <Link className="btn ghost big" to="/concours">Voir les concours</Link>
       </div>
     </section>
   )

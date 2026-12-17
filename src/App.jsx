@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppProvider } from './lib/AppContext'
 import Layout from './components/Layout'
 import Home from './pages/Home'
@@ -14,7 +14,7 @@ import Account from './pages/Account'
 const Studio = lazy(() => import('./pages/Studio'))
 const Admin = lazy(() => import('./pages/Admin'))
 import Sessions from './pages/Sessions'
-import Clips from './pages/Clips'
+import Tickets from './pages/Tickets'
 import Contests from './pages/Contests'
 import ContestPage from './pages/ContestPage'
 const Organizer = lazy(() => import('./pages/Organizer'))
@@ -35,7 +35,8 @@ export default function App() {
             <Route path="decouvrir" element={<Discover />} />
             <Route path="notifications" element={<Notifications />} />
             <Route path="explorer" element={<Explore />} />
-            <Route path="clips" element={<Clips />} />
+            <Route path="clips" element={<Navigate to="/explorer" replace />} />
+            <Route path="billets" element={<Tickets />} />
             <Route path="concours" element={<Contests />} />
             <Route path="concours/:id" element={<ContestPage />} />
             <Route path="organisateur" element={<Suspense fallback={<div className="empty">Chargement…</div>}><Organizer /></Suspense>} />
