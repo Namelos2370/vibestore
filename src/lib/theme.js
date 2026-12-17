@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 const KEY = 'vibestore.theme'
 export const THEMES = [['auto', 'Auto'], ['light', 'Clair'], ['dark', 'Sombre']]
-export function getThemePref() { try { const v = localStorage.getItem(KEY); return v === 'light' || v === 'dark' ? v : 'auto' } catch { return 'auto' } }
+export function getThemePref() { try { const v = localStorage.getItem(KEY); return v === 'dark' || v === 'auto' ? v : 'light' } catch { return 'light' } }
 const systemDark = () => (typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)').matches : true)
 export function resolveTheme(pref = getThemePref()) { return pref === 'auto' ? (systemDark() ? 'dark' : 'light') : pref }
 export function applyTheme(pref = getThemePref()) {
@@ -11,7 +11,7 @@ export function applyTheme(pref = getThemePref()) {
   const m = document.querySelector('meta[name="theme-color"]')
   if (m) m.setAttribute('content', t === 'light' ? '#F7F5FC' : '#0B0912')
 }
-export function setThemePref(p) { try { if (p === 'auto') localStorage.removeItem(KEY); else localStorage.setItem(KEY, p) } catch { /* stockage refusé */ } applyTheme(p) }
+export function setThemePref(p) { try { localStorage.setItem(KEY, p) } catch { /* stockage refusé */ } applyTheme(p) }
 export function useTheme() {
   const [pref, setPref] = useState(getThemePref)
   useEffect(() => {

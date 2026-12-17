@@ -13,7 +13,6 @@ export default function Dashboard({ user }) {
   const liked = myLikes(db, user).map((id) => allTracks.find((t) => t.id === id)).filter(Boolean).slice(0, 4)
   const mine = tracks.filter((t) => owns(db, user, { type: 'track', id: t.id })).slice(0, 4)
   const myClips = clips.filter((t) => owns(db, user, { type: 'track', id: t.id })).slice(0, 3)
-  const notifs = db.notifications.slice(0, 3)
   const days = trialDaysLeft(user)
   const artist = user.role === 'artist' ? myArtist(db, user) : null
   const artistTracks = artist ? allTracks.filter((t) => t.artistId === artist.id) : []
@@ -41,20 +40,6 @@ export default function Dashboard({ user }) {
           <div className="stat"><span>Sons en ligne</span><b>{artistTracks.length - artistClips}</b></div>
           <div className="stat"><span>Clips en ligne</span><b>{artistClips}</b></div>
         </div>
-      )}
-
-      {notifs.length > 0 && (
-        <section>
-          <h2>Dernières nouvelles</h2>
-          <ul className="tracks">
-            {notifs.map((n) => (
-              <li key={n.id} className="track simple notif">
-                {/^https?:/.test(n.url || '') ? <a className="tmeta" href={n.url} target="_blank" rel="noopener noreferrer"><b>{n.title}</b>{n.body && <span>{n.body}</span>}</a> : <Link className="tmeta" to={n.url || '/'}><b>{n.title}</b>{n.body && <span>{n.body}</span>}</Link>}
-              </li>
-            ))}
-          </ul>
-          <p className="muted small"><Link to="/notifications">Toutes les notifications</Link></p>
-        </section>
       )}
 
       {mine.length > 0 && (
