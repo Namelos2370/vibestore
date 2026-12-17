@@ -139,7 +139,6 @@ export default function Layout() {
       <main className="wrap page"><Outlet /></main>
       <footer className="wrap foot">
         <span>© ETS VibeStore · Yaoundé, Cameroun</span>
-        <ThemeSwitch />
         <span className="footlinks">
           {contestsOn(db) && <Link to="/organisateur">Organiser un concours</Link>}
           <Link to="/conditions">Conditions</Link>

@@ -81,7 +81,8 @@ export default function Account() {
           </div>
         </div>
         <div className="panel">
-          <h2>Apparence</h2>
+          <h2>Paramètres du compte</h2>
+          <h3>Apparence</h3>
           <p className="muted small">Auto suit le réglage de ton téléphone (clair le jour, sombre la nuit selon ses réglages).</p>
           <ThemeSwitch />
         </div>
@@ -138,6 +139,10 @@ export default function Account() {
       </form>
       )}
 
+      <div className="panel">
+        <h2>Apparence</h2>
+        <ThemeSwitch />
+      </div>
       <p className="muted small">Équipe VibeStore : connecte-toi avec le compte administrateur pour ouvrir le tableau de bord.</p>
     </>
   )
