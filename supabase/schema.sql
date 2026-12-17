@@ -1071,3 +1071,108 @@ begin
 end $$;
 revoke execute on function public.create_pending_vote(uuid, uuid, integer, text, text, text) from public, anon, authenticated;
 grant execute on function public.create_pending_vote(uuid, uuid, integer, text, text, text) to service_role;
+
+-- ============================================================
+-- v1.12 : inscriptions des candidats (sans compte), acceptation par l'organisateur,
+--         ajout de candidats possible tant qu'aucun vote n'a été enregistré
+-- ============================================================
+alter table public.contests add column if not exists reg_open boolean not null default false;
+alter table public.contests add column if not exists reg_ends_at timestamptz;
+
+create table if not exists public.contest_applications (
+  id uuid primary key default gen_random_uuid(),
+  contest_id uuid not null references public.contests(id) on delete cascade,
+  name text not null check (length(trim(name)) between 2 and 80),
+  bio text not null default '',
+  phone text not null,
+  email text not null default '',
+  photo_path text,
+  status text not null default 'pending' check (status in ('pending','accepted','rejected')),
+  created_at timestamptz not null default now()
+);
+create index if not exists contest_applications_idx on public.contest_applications (contest_id, status);
+alter table public.contest_applications enable row level security;
+drop policy if exists "inscriptions: lecture" on public.contest_applications;
+drop policy if exists "inscriptions: admin" on public.contest_applications;
+create policy "inscriptions: lecture" on public.contest_applications for select using (public.contest_owner(contest_id) or public.is_admin());
+create policy "inscriptions: admin" on public.contest_applications for all using (public.is_admin()) with check (public.is_admin());
+grant select on public.contest_applications to authenticated;
+
+-- Les candidats restent modifiables par l'organisateur tant que le concours est brouillon/refusé,
+-- ou en cours mais sans aucun vote (payé ou en attente) : on ne change pas les règles en cours de vote.
+create or replace function public.candidates_editable(p_contest uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.contests c
+    where c.id = p_contest and c.owner_id = auth.uid()
+      and (c.status in ('draft','rejected')
+           or (c.status = 'live' and not exists (select 1 from public.contest_votes v where v.contest_id = c.id and v.status in ('paid','pending'))))
+  );
+$$;
+drop policy if exists "candidats: ecriture proprietaire" on public.contest_candidates;
+create policy "candidats: ecriture proprietaire" on public.contest_candidates for all
+  using (public.candidates_editable(contest_id)) with check (public.candidates_editable(contest_id));
+
+-- Ouvrir / fermer les inscriptions (l'organisateur ou l'équipe).
+create or replace function public.set_registration(p_contest uuid, p_open boolean, p_ends timestamptz) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not (public.contest_owner(p_contest) or public.is_admin()) then raise exception 'Concours introuvable.'; end if;
+  update public.contests set reg_open = p_open, reg_ends_at = p_ends where id = p_contest;
+end $$;
+revoke execute on function public.set_registration(uuid, boolean, timestamptz) from public, anon;
+grant execute on function public.set_registration(uuid, boolean, timestamptz) to authenticated;
+
+-- Dépôt de candidature : ouvert à tous (sans compte) tant que les inscriptions sont ouvertes.
+create or replace function public.submit_application(p_contest uuid, p_name text, p_bio text, p_phone text, p_email text, p_photo text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare c public.contests%rowtype; v_id uuid; ph text;
+begin
+  select * into c from public.contests where id = p_contest;
+  if not found or c.status <> 'live' then raise exception 'Ce concours n''accepte pas d''inscriptions.'; end if;
+  if not c.reg_open or (c.reg_ends_at is not null and now() >= c.reg_ends_at) then raise exception 'Les inscriptions sont fermées.'; end if;
+  if now() >= c.ends_at then raise exception 'Ce concours est terminé.'; end if;
+  if length(trim(coalesce(p_name, ''))) < 2 then raise exception 'Entre ton nom.'; end if;
+  ph := regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g');
+  ph := regexp_replace(ph, '^237', '');
+  if ph !~ '^6[0-9]{8}$' then raise exception 'Entre un numéro camerounais valide (9 chiffres).'; end if;
+  if (select count(*) from public.contest_applications where contest_id = p_contest and phone = ph and status = 'pending') >= 2 then
+    raise exception 'Tu as déjà une demande en attente pour ce concours.';
+  end if;
+  if (select count(*) from public.contest_applications where contest_id = p_contest and status = 'pending') >= 300 then
+    raise exception 'Trop de demandes en attente pour ce concours.';
+  end if;
+  insert into public.contest_applications (contest_id, name, bio, phone, email, photo_path)
+    values (p_contest, left(trim(p_name), 80), left(coalesce(p_bio, ''), 600), ph, left(coalesce(p_email, ''), 120), nullif(p_photo, '')) returning id into v_id;
+  return v_id;
+end $$;
+grant execute on function public.submit_application(uuid, text, text, text, text, text) to anon, authenticated;
+
+-- Photos de candidature déposées sans compte : dossier « contest-app- », ajout seulement.
+drop policy if exists "covers: candidature sans compte" on storage.objects;
+create policy "covers: candidature sans compte" on storage.objects for insert to anon, authenticated
+  with check (bucket_id = 'covers' and name like 'contest-app-%');
+
+-- Accepter / refuser une candidature (organisateur ou équipe).
+create or replace function public.review_application(p_app uuid, p_accept boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare a public.contest_applications%rowtype; c public.contests%rowtype;
+begin
+  select * into a from public.contest_applications where id = p_app;
+  if not found then raise exception 'Candidature introuvable.'; end if;
+  select * into c from public.contests where id = a.contest_id;
+  if not (c.owner_id = auth.uid() or public.is_admin()) then raise exception 'Candidature introuvable.'; end if;
+  if a.status <> 'pending' then raise exception 'Cette candidature a déjà été traitée.'; end if;
+  if p_accept then
+    if exists (select 1 from public.contest_votes v where v.contest_id = c.id and v.status in ('paid','pending')) and not public.is_admin() then
+      raise exception 'Des votes ont déjà été enregistrés : on ne peut plus ajouter de candidat.';
+    end if;
+    insert into public.contest_candidates (contest_id, name, bio, photo_path, position)
+      values (c.id, a.name, a.bio, a.photo_path, (select count(*) from public.contest_candidates where contest_id = c.id));
+    update public.contest_applications set status = 'accepted' where id = p_app;
+  else
+    update public.contest_applications set status = 'rejected' where id = p_app;
+  end if;
+end $$;
+revoke execute on function public.review_application(uuid, boolean) from public, anon;
+grant execute on function public.review_application(uuid, boolean) to authenticated;

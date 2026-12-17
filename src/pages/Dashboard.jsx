@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useDb, myContests, contestState, contestMoney, contestResults, featuredFirst, catalog, fcfa, trialDaysLeft, myLikes, myArtist, likeCount, owns } from '../lib/store'
+import { useDb, contestApplications, myContests, contestState, contestMoney, contestResults, featuredFirst, catalog, fcfa, trialDaysLeft, myLikes, myArtist, likeCount, owns } from '../lib/store'
 import { PartnerBand } from '../components/BlueEnergy'
 import { AlbumCard, TrackRow, Empty, ClipCard } from '../components/ui'
 import { Pic, stateLabel, timeLeft } from '../components/contest'
@@ -32,7 +32,7 @@ function OrganizerBoard({ user }) {
               <Pic path={c.coverPath} name={c.title} />
               <div className="cinfo">
                 <b>{c.title}</b>
-                <span className="muted small">{stateLabel(c, st)}{st === 'live' ? ` · fin dans ${timeLeft(c.end)}` : ''} · {r.list.length} candidats · {m.votes} vote(s)</span>
+                <span className="muted small">{contestApplications(db, c.id).filter((a) => a.status === 'pending').length > 0 ? `${contestApplications(db, c.id).filter((a) => a.status === 'pending').length} candidature(s) à traiter · ` : ''}{stateLabel(c, st)}{st === 'live' ? ` · fin dans ${timeLeft(c.end)}` : ''} · {r.list.length} candidats · {m.votes} vote(s)</span>
                 {r.list[0] && m.votes > 0 && <span className="small">En tête : {r.list[0].name} ({r.list[0].pct} %)</span>}
               </div>
               <div className="row wrap">

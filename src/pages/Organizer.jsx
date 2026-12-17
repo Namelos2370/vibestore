@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
-import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestResults, contestMoney, contestCommission, createContest, updateContest, submitContest, withdrawContest, deleteContest, saveCandidate, deleteCandidate, fcfa, PAYOUT_METHODS, MIN_VOTE_PRICE } from '../lib/store'
+import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, setRegistration, reviewApplication, contestResults, contestMoney, contestCommission, createContest, updateContest, submitContest, withdrawContest, deleteContest, saveCandidate, deleteCandidate, fcfa, PAYOUT_METHODS, MIN_VOTE_PRICE } from '../lib/store'
 import { Empty } from '../components/ui'
 import { Pic, stateLabel, toLocalInput, fmtDate } from '../components/contest'
 
@@ -32,7 +32,7 @@ function Candidates({ c, locked }) {
           </li>
         ))}</ul>
       ) : <Empty>Aucun candidat. Ajoute au moins 2 candidats.</Empty>}
-      {locked ? <p className="muted small">Le concours est validé : la liste des candidats ne peut plus changer. Écris à l’équipe VibeStore en cas d’erreur.</p> : (
+      {locked ? <p className="muted small">Des votes ont déjà été enregistrés : la liste des candidats ne peut plus changer. Écris à l’équipe VibeStore en cas d’erreur.</p> : (
         <form onSubmit={add}>
           <h3>{f.id ? 'Modifier le candidat' : 'Ajouter un candidat'}</h3>
           <div className="row wrap">
@@ -44,6 +44,54 @@ function Candidates({ c, locked }) {
           <button className="btn buy small" type="submit">{f.id ? 'Enregistrer' : 'Ajouter'}</button>
           {f.id && <button className="btn ghost small" type="button" onClick={() => setF({ id: '', name: '', bio: '', photo: null })}>Annuler</button>}
         </form>
+      )}
+    </section>
+  )
+}
+
+
+function Registrations({ c }) {
+  const db = useDb()
+  const user = useUser()
+  const apps = contestApplications(db, c.id)
+  const pending = apps.filter((a) => a.status === 'pending')
+  const [ends, setEnds] = useState(c.regEnds ? toLocalInput(c.regEnds) : '')
+  const [err, setErr] = useState('')
+  const [copied, setCopied] = useState(false)
+  const run = (fn) => async () => { setErr(''); try { await fn() } catch (x) { setErr(x.message) } }
+  const url = `${location.origin}/concours/${c.id}`
+  const canAdd = candidatesEditable(db, c)
+  return (
+    <section className="panel">
+      <h2>Inscriptions des candidats {pending.length > 0 && <span className="cstate live">{pending.length} à traiter</span>}</h2>
+      {c.status !== 'live' ? <p className="muted">Les inscriptions pourront être ouvertes dès que ton concours sera validé : tu partageras alors le lien et les candidats s’inscriront eux-mêmes.</p> : (
+        <>
+          <p>{registrationOpen(c) ? <b>Inscriptions ouvertes{c.regEnds ? ` jusqu’au ${fmtDate(c.regEnds)}` : ''}.</b> : 'Inscriptions fermées.'}</p>
+          <div className="row wrap">
+            <label className="field grow"><span>Date limite (facultatif)</span><input id="regend" type="datetime-local" value={ends} onChange={(e) => setEnds(e.target.value)} /></label>
+            {registrationOpen(c)
+              ? <button className="btn ghost small" type="button" onClick={run(() => setRegistration(user, c.id, false, ''))}>Fermer les inscriptions</button>
+              : <button className="btn buy small" type="button" onClick={run(() => setRegistration(user, c.id, true, ends))}>Ouvrir les inscriptions</button>}
+            {registrationOpen(c) && ends !== (c.regEnds ? toLocalInput(c.regEnds) : '') && <button className="btn ghost small" type="button" onClick={run(() => setRegistration(user, c.id, true, ends))}>Enregistrer la date</button>}
+          </div>
+          <div className="row wrap">
+            <input readOnly aria-label="Lien du concours" value={url} onFocus={(e) => e.target.select()} style={{ flex: 1, minWidth: 180 }} />
+            <button className="btn ghost small" type="button" onClick={async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { /* copie refusée */ } }}>{copied ? 'Lien copié' : 'Copier le lien'}</button>
+          </div>
+          {!canAdd && <p className="muted small">Des votes ont déjà été enregistrés : les nouvelles candidatures ne peuvent plus être acceptées.</p>}
+          {err && <p className="err" role="alert">{err}</p>}
+          {pending.length === 0 ? <p className="muted small">Aucune candidature en attente.</p> : (
+            <ul className="clist">{pending.map((a) => (
+              <li key={a.id} className="citem">
+                <Pic path={a.photoPath} name={a.name} />
+                <div className="cinfo"><b>{a.name}</b>{a.bio && <span className="muted small">{a.bio}</span>}<a className="small" href={`https://wa.me/237${a.phone}`} target="_blank" rel="noopener noreferrer">Contacter : {a.phone}</a>{a.email && <span className="muted small">{a.email}</span>}</div>
+                <button className="btn buy small" type="button" disabled={!canAdd} onClick={run(() => reviewApplication(user, a.id, true))}>Accepter</button>
+                <button className="btn ghost small danger" type="button" onClick={run(() => reviewApplication(user, a.id, false))}>Refuser</button>
+              </li>
+            ))}</ul>
+          )}
+          {apps.length - pending.length > 0 && <p className="muted small">{apps.filter((a) => a.status === 'accepted').length} acceptée(s), {apps.filter((a) => a.status === 'rejected').length} refusée(s).</p>}
+        </>
       )}
     </section>
   )
@@ -137,7 +185,8 @@ function Detail({ c }) {
         {(c.status === 'live' || c.status === 'closed') && <Link className="btn buy small" to={`/concours/${c.id}`}>Voir la page publique</Link>}
         {editable && <button className="btn ghost small danger" type="button" onClick={() => window.confirm('Supprimer ce concours ?') && run(() => deleteContest(user, c.id))()}>Supprimer</button>}
       </div>
-      <Candidates c={c} locked={!editable} />
+      <Candidates c={c} locked={!candidatesEditable(db, c)} />
+      {c.status !== 'closed' && <Registrations c={c} />}
       {(c.status === 'live' || c.status === 'closed') && <Stats c={c} />}
     </>
   )

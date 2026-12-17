@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
-import { useDb, useUser, contestsOn, contestState, votingOpen, contestResults, rankingVisible, castVotes, payVotes, livePayments, fcfa, VOTE_PACKS } from '../lib/store'
+import { useDb, useUser, contestsOn, contestState, votingOpen, registrationOpen, submitApplication, contestResults, rankingVisible, castVotes, payVotes, livePayments, fcfa, VOTE_PACKS } from '../lib/store'
 import { Empty } from '../components/ui'
 import { Pic, stateLabel, timeLeft, fmtDate } from '../components/contest'
 
@@ -60,6 +60,38 @@ function VotePanel({ c, cand, onClose }) {
   )
 }
 
+
+function ApplyPanel({ c }) {
+  const [open, setOpen] = useState(false)
+  const [f, setF] = useState({ name: '', bio: '', phone: '', email: '', photo: null })
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(false)
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
+  async function send(e) {
+    e.preventDefault(); setErr(''); setBusy(true)
+    try { await submitApplication(c.id, f); setDone(true) } catch (x) { setErr(x.message) } finally { setBusy(false) }
+  }
+  if (done) return <section className="panel"><h2>Candidature envoyée</h2><p className="ok" role="status">Merci ! L’organisateur étudie ta candidature et te contactera au numéro indiqué.</p></section>
+  return (
+    <section className="panel">
+      <h2>Participer au concours</h2>
+      <p className="muted">Les inscriptions sont ouvertes{c.regEnds ? ` jusqu’au ${fmtDate(c.regEnds)}` : ''}. Pas besoin de compte : l’organisateur valide les candidatures.</p>
+      {!open ? <button className="btn buy" type="button" onClick={() => setOpen(true)}>Je m’inscris comme candidat</button> : (
+        <form onSubmit={send}>
+          <label className="field"><span>Nom du candidat</span><input id="apname" value={f.name} onChange={set('name')} autoComplete="name" /></label>
+          <label className="field"><span>Numéro WhatsApp ou téléphone (pour te joindre)</span><input id="apphone" inputMode="tel" value={f.phone} onChange={set('phone')} placeholder="6 70 00 00 00" autoComplete="tel" /></label>
+          <label className="field"><span>Courte présentation (facultatif)</span><textarea id="apbio" rows="3" value={f.bio} onChange={set('bio')} /></label>
+          <label className="field"><span>E-mail (facultatif)</span><input id="apmail" type="email" value={f.email} onChange={set('email')} autoComplete="email" /></label>
+          <label className="field"><span>Photo (facultatif)</span><input id="apphoto" type="file" accept="image/*" onChange={(e) => setF({ ...f, photo: e.target.files?.[0] || null })} /></label>
+          {err && <p className="err" role="alert">{err}</p>}
+          <button className="btn buy" type="submit" disabled={busy}>{busy ? 'Envoi…' : 'Envoyer ma candidature'}</button>
+        </form>
+      )}
+    </section>
+  )
+}
+
 export default function ContestPage() {
   const { id } = useParams()
   const db = useDb()
@@ -90,6 +122,8 @@ export default function ContestPage() {
       <p className="muted">{open ? `Votes ouverts jusqu’au ${fmtDate(c.end)} (encore ${timeLeft(c.end)}).` : st === 'soon' ? `Les votes ouvrent le ${fmtDate(c.start)}.` : st === 'closed' ? 'Les votes sont terminés.' : ''} {fcfa(c.votePrice)} le vote.</p>
       {c.description && <p className="pre">{c.description}</p>}
       <div className="row wrap"><button className="btn ghost small" type="button" onClick={share}>{copied ? 'Lien copié' : 'Partager ce concours'}</button></div>
+
+      {registrationOpen(c) && <ApplyPanel c={c} />}
 
       {cand && open && <VotePanel key={cand.id} c={c} cand={cand} onClose={() => setPick(null)} />}
 
