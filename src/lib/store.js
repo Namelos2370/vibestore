@@ -37,6 +37,8 @@ function seed() {
       commissionPct: 20,
       promoCommissionPct: 15,
       promoMonths: 6,
+      contestsEnabled: true,
+      voteCommissionPct: 15,
       launchAt: now,
       minPrice: MIN_PRICE,
       paymentMethods: [
@@ -50,9 +52,9 @@ function seed() {
 
 function emptyDb() {
   return {
-    users: [], artists: [], albums: [], tracks: [], purchases: [], notifications: [], likes: [], likeCounts: {}, members: [], priv: {}, notes: {}, invites: {}, payouts: [], requests: [], promos: [], clipCampaigns: [], clipEarnings: [], boosts: [],
+    users: [], artists: [], albums: [], tracks: [], purchases: [], notifications: [], likes: [], likeCounts: {}, members: [], priv: {}, notes: {}, invites: {}, payouts: [], requests: [], promos: [], clipCampaigns: [], clipEarnings: [], boosts: [], contests: [], candidates: [], contestVotes: [], contestPrivate: {}, contestPayouts: [], tally: {},
     settings: {
-      commissionPct: 20, promoCommissionPct: 15, promoMonths: 6, launchAt: Date.now(), minPrice: MIN_PRICE,
+      commissionPct: 20, promoCommissionPct: 15, promoMonths: 6, contestsEnabled: true, voteCommissionPct: 15, launchAt: Date.now(), minPrice: MIN_PRICE,
       paymentMethods: [
         { id: 'momo', label: 'MTN Mobile Money', enabled: true },
         { id: 'om', label: 'Orange Money', enabled: true },
@@ -83,6 +85,13 @@ if (!db.promos) db.promos = []
 if (!db.clipCampaigns) db.clipCampaigns = []
 if (!db.clipEarnings) db.clipEarnings = []
 if (!db.boosts) db.boosts = []
+if (!db.contests) db.contests = []
+if (!db.candidates) db.candidates = []
+if (!db.contestVotes) db.contestVotes = []
+if (!db.contestPrivate) db.contestPrivate = {}
+if (!db.contestPayouts) db.contestPayouts = []
+if (!db.tally) db.tally = {}
+if (db.settings && db.settings.contestsEnabled === undefined) { db.settings.contestsEnabled = true; db.settings.voteCommissionPct = 15 }
 let me = null // utilisateur connecté (mode Supabase)
 let version = 0
 const listeners = new Set()
@@ -335,6 +344,7 @@ const mapPurchase = (p) => ({ id: p.id, userId: p.user_id, itemType: p.item_type
 const mapSettings = (s) => ({
   commissionPct: Number(s.commission_pct), promoCommissionPct: Number(s.promo_commission_pct), promoMonths: s.promo_months,
   launchAt: ms(s.launch_at), minPrice: s.min_price, paymentMethods: s.payment_methods, purchasesEnabled: s.purchases_enabled !== false, demoPayments: s.demo_payments !== false,
+  contestsEnabled: s.contests_enabled !== false, voteCommissionPct: s.vote_commission_pct == null ? 15 : Number(s.vote_commission_pct),
 })
 const mapProfile = (p, email) => ({
   id: p.id, email: p.email || email, name: p.name, role: p.role, artistStatus: p.role === 'artist' ? 'approved' : 'none',
@@ -372,7 +382,7 @@ export function refresh() {
         await supabase.from('likes').upsert(g.map((id) => ({ user_id: session.user.id, track_id: id })), { onConflict: 'user_id,track_id', ignoreDuplicates: true })
         setGuestLikes([])
       }
-      const [st, ar, re, tr, pu, pr, no, lk, lc, ap, an, po, rq, iv, pm, cc, ce, bo] = await Promise.all([
+      const [st, ar, re, tr, pu, pr, no, lk, lc, ap, an, po, rq, iv, pm, cc, ce, bo, ct, cd, cv, cp, cy, tl] = await Promise.all([
         supabase.from('settings').select('*').eq('id', 1).maybeSingle(),
         supabase.from('artists').select('*').order('created_at'),
         supabase.from('releases').select('*').order('created_at'),
@@ -391,6 +401,12 @@ export function refresh() {
         session ? supabase.from('clip_campaigns').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
         session ? supabase.from('clip_earnings').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
         supabase.from('clip_boosts').select('*').order('created_at', { ascending: false }),
+        supabase.from('contests').select('*').order('created_at', { ascending: false }),
+        supabase.from('contest_candidates').select('*').order('position').order('created_at'),
+        session ? supabase.from('contest_votes').select('*').order('created_at', { ascending: false }).limit(5000) : Promise.resolve({ data: [] }),
+        session ? supabase.from('contest_private').select('*') : Promise.resolve({ data: [] }),
+        session ? supabase.from('contest_payouts').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
+        supabase.rpc('contest_tally'),
       ])
       if (tr.error && ar.error && re.error) throw new Error('Hors connexion')
       const next = emptyDb()
@@ -408,6 +424,12 @@ export function refresh() {
       next.boosts = (bo.data || []).map((r) => ({ id: r.id, trackId: r.track_id, artistId: r.artist_id, start: ms(r.starts_at), end: ms(r.ends_at), price: r.price, playsAtStart: r.plays_at_start, note: r.note }))
       next.clipCampaigns = (cc.data || []).map((r) => ({ id: r.id, label: r.label, amount: r.amount, note: r.note, at: ms(r.created_at) }))
       next.clipEarnings = (ce.data || []).map((r) => ({ id: r.id, campaignId: r.campaign_id, artistId: r.artist_id, trackId: r.track_id, title: r.title, views: r.views, viewsTotal: r.views_total, commissionPct: Number(r.commission_pct), gross: r.amount_gross, amount: r.amount_artist, at: ms(r.created_at) }))
+      next.contests = (ct.data || []).map(mapContest)
+      next.candidates = (cd.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, name: r.name, bio: r.bio || '', photoPath: r.photo_path || '', position: r.position || 0 }))
+      next.contestVotes = (cv.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, candidateId: r.candidate_id, userId: r.user_id, qty: r.qty, amount: r.amount, commissionPct: Number(r.commission_pct), method: r.method, status: r.status, at: ms(r.created_at) }))
+      next.contestPrivate = Object.fromEntries((cp.data || []).map((r) => [r.contest_id, { payoutMethod: r.payout_method, payoutNumber: r.payout_number, commissionPct: r.commission_pct == null ? null : Number(r.commission_pct) }]))
+      next.contestPayouts = (cy.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, amount: r.amount, method: r.method, note: r.note, at: ms(r.created_at) }))
+      next.tally = Object.fromEntries((tl.data || []).map((r) => [r.candidate_id, Number(r.votes)]))
       next.invites = Object.fromEntries((iv.data || []).map((r) => [r.artist_id, r.email]))
       next.likes = (lk.data || []).map((r) => ({ userId: session.user.id, trackId: r.track_id }))
       next.likeCounts = Object.fromEntries((lc.data || []).map((r) => [r.track_id, Number(r.n)]))
@@ -561,7 +583,7 @@ async function remoteCreateRelease(admin, { artistId, title, kind, albumPrice, c
   return rel.id
 }
 async function remoteUpdateSettings(patch) {
-  const m = { commissionPct: 'commission_pct', promoCommissionPct: 'promo_commission_pct', promoMonths: 'promo_months', minPrice: 'min_price', purchasesEnabled: 'purchases_enabled', demoPayments: 'demo_payments' }
+  const m = { commissionPct: 'commission_pct', promoCommissionPct: 'promo_commission_pct', promoMonths: 'promo_months', minPrice: 'min_price', purchasesEnabled: 'purchases_enabled', demoPayments: 'demo_payments', contestsEnabled: 'contests_enabled', voteCommissionPct: 'vote_commission_pct' }
   const row = {}
   Object.entries(patch).forEach(([k, v]) => { if (m[k]) row[m[k]] = v })
   must(await supabase.from('settings').update(row).eq('id', 1).select())
@@ -1070,6 +1092,7 @@ export async function payLive(user, cartItems, methodId, phone, onStatus = () =>
 
 
 /* ---------- Promos (publicités de marque, ex. Blue Energy) : rien à vendre ---------- */
+const mapContest = (r) => ({ id: r.id, ownerId: r.owner_id, title: r.title, description: r.description || '', rules: r.rules || '', coverPath: r.cover_path || '', votePrice: r.vote_price, start: ms(r.starts_at), end: ms(r.ends_at), status: r.status, showRanking: r.show_ranking !== false, rejectReason: r.reject_reason || '', createdAt: ms(r.created_at) })
 const mapPromo = (r) => ({ id: r.id, title: r.title, brand: r.brand || 'Blue Energy', videoUrl: r.video_url, ctaLabel: r.cta_label || '', ctaUrl: r.cta_url || '', active: !!r.active, views: Number(r.views) || 0, createdAt: ms(r.created_at) })
 export const activePromos = (d) => (d.promos || []).filter((p) => p.active)
 const seenPromo = new Set()
@@ -1111,4 +1134,201 @@ export async function deletePromo(admin, id) {
     return refresh()
   }
   db.promos = db.promos.filter((x) => x.id !== id); save()
+}
+
+
+/* ---------- Concours et votes payants ---------- */
+export const VOTE_PACKS = [1, 5, 10, 50, 100]
+export const MIN_VOTE_PRICE = 50
+export const contestsOn = (d) => d.settings.contestsEnabled !== false
+export const CONTEST_STATUS = { draft: 'Brouillon', pending: 'En attente de validation', live: 'En cours', closed: 'Terminé', rejected: 'Refusé' }
+/** État réel : un concours « en cours » dont la date de fin est passée est terminé. */
+export const contestState = (c, at = Date.now()) => (c.status === 'live' && at >= c.end ? 'closed' : c.status === 'live' && at < c.start ? 'soon' : c.status)
+export const votingOpen = (c, at = Date.now()) => c.status === 'live' && at >= c.start && at < c.end
+export const publicContests = (d) => (d.contests || []).filter((c) => c.status === 'live' || c.status === 'closed').sort((a, b) => (contestState(a) === 'closed') - (contestState(b) === 'closed') || a.end - b.end)
+export const myContests = (d, user) => (user ? (d.contests || []).filter((c) => c.ownerId === user.id) : [])
+export const contestCandidates = (d, id) => (d.candidates || []).filter((x) => x.contestId === id)
+export const candidateVotes = (d, candidateId) => (REMOTE ? d.tally?.[candidateId] || 0 : (d.contestVotes || []).filter((v) => v.candidateId === candidateId && v.status === 'paid').reduce((t, v) => t + v.qty, 0))
+/** Classement visible ? (l'organisateur et l'équipe le voient toujours) */
+export const rankingVisible = (d, c, user) => !!c && (c.showRanking || contestState(c) === 'closed' || (user && (user.role === 'admin' || user.id === c.ownerId)))
+export function contestResults(d, c) {
+  const list = contestCandidates(d, c.id).map((x) => ({ ...x, votes: candidateVotes(d, x.id) }))
+  const total = list.reduce((t, x) => t + x.votes, 0)
+  return { total, list: list.sort((a, b) => b.votes - a.votes || a.position - b.position).map((x, i) => ({ ...x, rank: i + 1, pct: total ? Math.round((x.votes / total) * 100) : 0 })) }
+}
+export const contestCommission = (d, id) => d.contestPrivate?.[id]?.commissionPct ?? d.settings.voteCommissionPct
+/** Argent d'un concours : votes payés, brut, part de l'organisateur (après commission), déjà versé, reste dû. */
+export function contestMoney(d, id) {
+  const v = (d.contestVotes || []).filter((x) => x.contestId === id && x.status === 'paid')
+  const votes = v.reduce((t, x) => t + x.qty, 0)
+  const gross = v.reduce((t, x) => t + x.amount, 0)
+  const net = Math.round(v.reduce((t, x) => t + x.amount * (1 - x.commissionPct / 100), 0))
+  const paid = (d.contestPayouts || []).filter((x) => x.contestId === id).reduce((t, x) => t + x.amount, 0)
+  return { votes, gross, net, commission: gross - net, paid, due: Math.max(0, net - paid) }
+}
+async function uploadContestImage(file, id) {
+  const blob = await resizeImage(file)
+  if (!REMOTE) return fileToDataUrl(blob)
+  const path = `contest-${id}-${Date.now()}.jpg`
+  const up = await supabase.storage.from('covers').upload(path, blob, { contentType: 'image/jpeg', upsert: true })
+  if (up.error) throw new Error('Image non envoyée : ' + frError(up.error.message))
+  return path
+}
+function checkContestForm(f) {
+  const title = (f.title || '').trim()
+  if (title.length < 3) throw new Error('Donne un titre au concours (3 caractères minimum).')
+  const price = Math.round(Number(f.votePrice))
+  if (!(price >= MIN_VOTE_PRICE)) throw new Error(`Le prix d’un vote est de ${MIN_VOTE_PRICE} FCFA minimum.`)
+  const start = new Date(f.startsAt).getTime(), end = new Date(f.endsAt).getTime()
+  if (!Number.isFinite(start) || !Number.isFinite(end)) throw new Error('Indique les dates de début et de fin des votes.')
+  if (end <= start) throw new Error('La fin des votes doit être après le début.')
+  return { title, price, start, end }
+}
+const ownContest = (user, id) => {
+  const c = db.contests.find((x) => x.id === id)
+  if (!c || (!user || (c.ownerId !== user.id && user.role !== 'admin'))) throw new Error('Concours introuvable.')
+  return c
+}
+export async function createContest(user, f) {
+  if (!user) throw new Error('Connecte-toi pour créer un concours.')
+  if (!contestsOn(db)) throw new Error('Les concours ne sont pas ouverts pour le moment.')
+  const { title, price, start, end } = checkContestForm(f)
+  const id = REMOTE ? crypto.randomUUID() : uid('ct-')
+  const cover = f.cover ? await uploadContestImage(f.cover, id) : ''
+  const row = { id, owner_id: user.id, title, description: (f.description || '').trim(), rules: (f.rules || '').trim(), cover_path: cover || null, vote_price: price, starts_at: new Date(start).toISOString(), ends_at: new Date(end).toISOString(), show_ranking: f.showRanking !== false, status: 'draft' }
+  const priv = { contest_id: id, payout_method: f.payoutMethod || 'momo', payout_number: (f.payoutNumber || '').trim() }
+  if (REMOTE) { must(await supabase.from('contests').insert(row).select()); must(await supabase.from('contest_private').insert(priv).select()); await refresh(); return id }
+  db.contests.unshift(mapContest({ ...row, created_at: new Date().toISOString(), reject_reason: '' }))
+  db.contestPrivate[id] = { payoutMethod: priv.payout_method, payoutNumber: priv.payout_number, commissionPct: null }
+  save(); return id
+}
+export async function updateContest(user, id, f) {
+  const c = ownContest(user, id)
+  if (!['draft', 'rejected', 'pending'].includes(c.status) && user.role !== 'admin') throw new Error('Un concours validé ne peut plus être modifié : écris à l’équipe VibeStore.')
+  const { title, price, start, end } = checkContestForm(f)
+  const row = { title, description: (f.description || '').trim(), rules: (f.rules || '').trim(), vote_price: price, starts_at: new Date(start).toISOString(), ends_at: new Date(end).toISOString(), show_ranking: f.showRanking !== false }
+  if (f.cover) row.cover_path = await uploadContestImage(f.cover, id)
+  const priv = { payout_method: f.payoutMethod || 'momo', payout_number: (f.payoutNumber || '').trim() }
+  if (REMOTE) {
+    must(await supabase.from('contests').update(row).eq('id', id).select())
+    must(await supabase.from('contest_private').upsert({ contest_id: id, ...priv }).select())
+    return refresh()
+  }
+  Object.assign(c, { title, description: row.description, rules: row.rules, votePrice: price, start, end, showRanking: row.show_ranking }, row.cover_path ? { coverPath: row.cover_path } : {})
+  db.contestPrivate[id] = { ...(db.contestPrivate[id] || { commissionPct: null }), payoutMethod: priv.payout_method, payoutNumber: priv.payout_number }
+  save()
+}
+async function setContestStatus(id, status, extra = {}) {
+  if (REMOTE) { must(await supabase.from('contests').update({ status, ...extra }).eq('id', id).select()); return refresh() }
+  const c = db.contests.find((x) => x.id === id); if (!c) return
+  c.status = status; if ('reject_reason' in extra) c.rejectReason = extra.reject_reason
+  save()
+}
+export async function submitContest(user, id) {
+  const c = ownContest(user, id)
+  if (contestCandidates(db, id).length < 2) throw new Error('Ajoute au moins 2 candidats avant d’envoyer le concours pour validation.')
+  if (c.end <= Date.now()) throw new Error('La date de fin des votes est déjà passée : modifie-la.')
+  if (!(db.contestPrivate[id]?.payoutNumber || '').trim()) throw new Error('Indique le numéro sur lequel tu veux recevoir tes revenus.')
+  return setContestStatus(id, 'pending', { reject_reason: '' })
+}
+export async function withdrawContest(user, id) { ownContest(user, id); return setContestStatus(id, 'draft') }
+export async function deleteContest(user, id) {
+  const c = ownContest(user, id)
+  if (user.role !== 'admin' && !['draft', 'rejected'].includes(c.status)) throw new Error('Un concours validé ne peut pas être supprimé.')
+  if (REMOTE) { must(await supabase.from('contests').delete().eq('id', id).select()); return refresh() }
+  db.contests = db.contests.filter((x) => x.id !== id); db.candidates = db.candidates.filter((x) => x.contestId !== id)
+  db.contestVotes = db.contestVotes.filter((x) => x.contestId !== id); db.contestPayouts = db.contestPayouts.filter((x) => x.contestId !== id); delete db.contestPrivate[id]
+  save()
+}
+export async function saveCandidate(user, contestId, f) {
+  const c = ownContest(user, contestId)
+  if (user.role !== 'admin' && !['draft', 'rejected'].includes(c.status)) throw new Error('Les candidats ne peuvent plus être modifiés une fois le concours validé.')
+  const name = (f.name || '').trim()
+  if (name.length < 2) throw new Error('Donne le nom du candidat.')
+  const id = f.id || (REMOTE ? crypto.randomUUID() : uid('cd-'))
+  const row = { id, contest_id: contestId, name, bio: (f.bio || '').trim() }
+  if (f.photo) row.photo_path = await uploadContestImage(f.photo, id)
+  if (REMOTE) {
+    if (f.id) { const { id: _i, contest_id: _c, ...rest } = row; must(await supabase.from('contest_candidates').update(rest).eq('id', id).select()) }
+    else must(await supabase.from('contest_candidates').insert({ ...row, position: contestCandidates(db, contestId).length }).select())
+    return refresh()
+  }
+  const ex = db.candidates.find((x) => x.id === id)
+  if (ex) Object.assign(ex, { name, bio: row.bio }, row.photo_path ? { photoPath: row.photo_path } : {})
+  else db.candidates.push({ id, contestId, name, bio: row.bio, photoPath: row.photo_path || '', position: contestCandidates(db, contestId).length })
+  save()
+}
+export async function deleteCandidate(user, id) {
+  const cd = db.candidates.find((x) => x.id === id); if (!cd) return
+  const c = ownContest(user, cd.contestId)
+  if (user.role !== 'admin' && !['draft', 'rejected'].includes(c.status)) throw new Error('Les candidats ne peuvent plus être modifiés une fois le concours validé.')
+  if (REMOTE) { must(await supabase.from('contest_candidates').delete().eq('id', id).select()); return refresh() }
+  db.candidates = db.candidates.filter((x) => x.id !== id); db.contestVotes = db.contestVotes.filter((x) => x.candidateId !== id); save()
+}
+/* Équipe VibeStore */
+export async function approveContest(admin, id) { requireAdmin(admin); return setContestStatus(id, 'live', { reject_reason: '' }) }
+export async function rejectContest(admin, id, reason) {
+  requireAdmin(admin)
+  const r = (reason || '').trim()
+  if (r.length < 3) throw new Error('Explique en une phrase pourquoi le concours est refusé.')
+  return setContestStatus(id, 'rejected', { reject_reason: r })
+}
+export async function closeContest(admin, id) { requireAdmin(admin); return setContestStatus(id, 'closed') }
+export async function setContestCommission(admin, id, pct) {
+  requireAdmin(admin)
+  const v = pct === '' || pct == null ? null : Number(pct)
+  if (v != null && !(v >= 0 && v <= 60)) throw new Error('Commission : de 0 à 60 %.')
+  if (REMOTE) { must(await supabase.from('contest_private').update({ commission_pct: v }).eq('contest_id', id).select()); return refresh() }
+  db.contestPrivate[id] = { ...(db.contestPrivate[id] || {}), commissionPct: v }; save()
+}
+export async function recordContestPayout(admin, id, { amount, method, note }) {
+  requireAdmin(admin)
+  const a = Math.round(Number(amount))
+  if (!(a > 0)) throw new Error('Indique le montant versé.')
+  const m = contestMoney(db, id)
+  if (a > m.due) throw new Error(`Le reste dû à l’organisateur est de ${fcfa(m.due)} : tu ne peux pas verser plus.`)
+  if (REMOTE) { must(await supabase.from('contest_payouts').insert({ contest_id: id, amount: a, method: method || 'momo', note: (note || '').trim() }).select()); return refresh() }
+  db.contestPayouts.unshift({ id: uid('cy-'), contestId: id, amount: a, method: method || 'momo', note: (note || '').trim(), at: Date.now() }); save()
+}
+/* Votes */
+function voteChecks(user, candidateId, qty) {
+  if (!user) throw new Error('Connecte-toi pour voter.')
+  const n = Math.round(Number(qty))
+  if (!(n >= 1 && n <= 1000)) throw new Error('Choisis entre 1 et 1000 votes.')
+  const cd = db.candidates.find((x) => x.id === candidateId)
+  const c = cd && db.contests.find((x) => x.id === cd.contestId)
+  if (!c) throw new Error('Candidat introuvable.')
+  if (!contestsOn(db)) throw new Error('Les concours ne sont pas ouverts pour le moment.')
+  if (c.status !== 'live') throw new Error('Ce concours n’est pas ouvert aux votes.')
+  if (Date.now() < c.start) throw new Error('Les votes ne sont pas encore ouverts.')
+  if (Date.now() >= c.end) throw new Error('Les votes sont terminés.')
+  return { n, c }
+}
+export const livePaymentsVotes = livePayments
+/** Vote simulé (démonstration). */
+export async function castVotes(user, candidateId, qty, method) {
+  const { n, c } = voteChecks(user, candidateId, qty)
+  if (REMOTE) { must(await supabase.rpc('simulate_vote', { p_candidate: candidateId, p_qty: n, p_method: method || 'demo' })); return refresh() }
+  db.contestVotes.unshift({ id: uid('cv-'), contestId: c.id, candidateId, userId: user.id, qty: n, amount: n * c.votePrice, commissionPct: contestCommission(db, c.id), method: method || 'demo', status: 'paid', at: Date.now() }); save()
+}
+/** Vote avec paiement Mobile Money réel. */
+export async function payVotes(user, candidateId, qty, methodId, phone, onStatus = () => {}) {
+  if (!user) throw new Error('Connecte-toi pour voter.')
+  const { data: { session } } = await supabase.auth.getSession()
+  const H = { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }
+  let r
+  try { r = await fetch('/api/vote-pay', { method: 'POST', headers: H, body: JSON.stringify({ candidate: candidateId, qty, method: methodId, phone }) }) } catch { throw new Error('Connexion impossible. Vérifie ton réseau.') }
+  const raw = await r.text().catch(() => '')
+  let j = {}
+  try { j = JSON.parse(raw) } catch {}
+  if (!r.ok) throw new Error(j.error || `Le paiement n’a pas pu démarrer (erreur ${r.status}).`)
+  onStatus('pending', j.total)
+  let status = j.status
+  for (let i = 0; i < 60 && status === 'pending'; i++) {
+    await new Promise((res) => setTimeout(res, 3000))
+    try { const s = await fetch(`/api/pay-status?ref=${encodeURIComponent(j.ref)}`, { headers: H }); if (s.ok) status = (await s.json()).status } catch { /* on réessaie */ }
+  }
+  if (status === 'paid') { await refresh(); return true }
+  if (status === 'failed') throw new Error('Paiement refusé ou annulé. Aucun montant n’a été débité.')
+  throw new Error('Pas de validation reçue. Si ton compte a été débité, écris-nous : le vote sera vérifié.')
 }

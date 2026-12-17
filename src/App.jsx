@@ -15,6 +15,9 @@ const Studio = lazy(() => import('./pages/Studio'))
 const Admin = lazy(() => import('./pages/Admin'))
 import Sessions from './pages/Sessions'
 import Clips from './pages/Clips'
+import Contests from './pages/Contests'
+import ContestPage from './pages/ContestPage'
+const Organizer = lazy(() => import('./pages/Organizer'))
 import { Splash } from './components/BlueEnergy'
 import CookieBanner from './components/CookieBanner'
 import NotFound from './pages/NotFound'
@@ -33,6 +36,9 @@ export default function App() {
             <Route path="notifications" element={<Notifications />} />
             <Route path="explorer" element={<Explore />} />
             <Route path="clips" element={<Clips />} />
+            <Route path="concours" element={<Contests />} />
+            <Route path="concours/:id" element={<ContestPage />} />
+            <Route path="organisateur" element={<Suspense fallback={<div className="empty">Chargement…</div>}><Organizer /></Suspense>} />
             <Route path="sessions" element={<Sessions />} />
             <Route path="sortie/:id" element={<Release />} />
             <Route path="artiste/:id" element={<Artist />} />

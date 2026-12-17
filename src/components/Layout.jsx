@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useApp } from '../lib/AppContext'
-import { autoPush, useDb, useUser, useUnread, signOut, openRequests, purchasesOn, trialDaysLeft, mmss, PREVIEW_SECONDS, fcfa } from '../lib/store'
+import { autoPush, useDb, useUser, useUnread, signOut, openRequests, purchasesOn, contestsOn, trialDaysLeft, mmss, PREVIEW_SECONDS, fcfa } from '../lib/store'
 import { Cover } from './ui'
 import InstallPrompt from './InstallPrompt'
 import { PoweredBy } from './BlueEnergy'
@@ -61,6 +61,7 @@ export default function Layout() {
             <NavLink to="/decouvrir" className="mhide">Découvrir</NavLink>
             <NavLink to="/clips" className="mhide">Clips</NavLink>
             <NavLink to="/sessions" className="mhide">Sessions</NavLink>
+            {contestsOn(db) && <NavLink to="/concours" className="mhide">Concours</NavLink>}
             {user && <NavLink to="/bibliotheque" className="mhide">Ma musique</NavLink>}
             {user && user.role === 'artist' && <NavLink to="/studio">Studio</NavLink>}
             {user && user.role === 'admin' && <NavLink to="/admin">Admin{openRequests(db) > 0 && <b className="dot inl">{openRequests(db)}</b>}</NavLink>}
@@ -81,6 +82,7 @@ export default function Layout() {
       <footer className="wrap foot">
         <span>© ETS VibeStore · Yaoundé, Cameroun</span>
         <span className="footlinks">
+          {contestsOn(db) && <Link to="/organisateur">Organiser un concours</Link>}
           <Link to="/conditions">Conditions</Link>
           <Link to="/confidentialite">Confidentialité</Link>
           <button type="button" className="linkbtn" onClick={openCookieSettings}>Cookies</button>

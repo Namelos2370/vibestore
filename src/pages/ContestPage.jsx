@@ -1,0 +1,121 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { usePageMeta } from '../lib/seo'
+import { useDb, useUser, contestsOn, contestState, votingOpen, contestResults, rankingVisible, castVotes, payVotes, livePayments, fcfa, VOTE_PACKS } from '../lib/store'
+import { Empty } from '../components/ui'
+import { Pic, stateLabel, timeLeft, fmtDate } from '../components/contest'
+
+function VotePanel({ c, cand, onClose }) {
+  const db = useDb()
+  const user = useUser()
+  const methods = db.settings.paymentMethods.filter((m) => m.enabled)
+  const [qty, setQty] = useState(5)
+  const [method, setMethod] = useState('')
+  const [phone, setPhone] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [info, setInfo] = useState('')
+  const [done, setDone] = useState(false)
+  const chosen = method || methods[0]?.id || ''
+  const needsPhone = chosen === 'momo' || chosen === 'om'
+  const n = Math.max(0, Math.round(Number(qty)) || 0)
+  const total = n * c.votePrice
+  async function pay() {
+    setErr('')
+    if (!user) return
+    if (!(n >= 1 && n <= 1000)) { setErr('Choisis entre 1 et 1000 votes.'); return }
+    if (livePayments(db) && needsPhone && !/^(\+?237)?\s?6\d{8}$/.test(phone.replace(/\s/g, ''))) { setErr('Entre un numéro camerounais valide, par exemple 6 70 00 00 00.'); return }
+    setBusy(true)
+    try {
+      if (livePayments(db)) { setInfo('Valide le paiement sur ton téléphone (message ou code USSD de l’opérateur)…'); await payVotes(user, cand.id, n, chosen, phone) }
+      else { await new Promise((r) => setTimeout(r, 1000)); await castVotes(user, cand.id, n, chosen) }
+      setDone(true); setInfo('')
+    } catch (e) { setErr(e.message); setInfo('') } finally { setBusy(false) }
+  }
+  return (
+    <section className="panel votepanel" aria-label={`Voter pour ${cand.name}`}>
+      <div className="vphead"><Pic path={cand.photoPath} name={cand.name} className="cpic" /><div><h2>Voter pour {cand.name}</h2><span className="muted small">{fcfa(c.votePrice)} le vote</span></div></div>
+      {done ? (
+        <>
+          <p className="ok" role="status">Merci ! {n} vote{n > 1 ? 's' : ''} ajouté{n > 1 ? 's' : ''} pour {cand.name}.</p>
+          <button className="btn ghost" type="button" onClick={onClose}>Fermer</button>
+        </>
+      ) : !user ? (
+        <p>Pour voter, <Link to="/compte">connecte-toi ou crée ton compte gratuit</Link> : cela évite les fraudes et protège le concours.</p>
+      ) : (
+        <>
+          <div className="packs" role="radiogroup" aria-label="Nombre de votes">
+            {VOTE_PACKS.map((p) => <button key={p} type="button" role="radio" aria-checked={n === p} className={'chip' + (n === p ? ' on' : '')} onClick={() => setQty(p)}>{p} vote{p > 1 ? 's' : ''}</button>)}
+          </div>
+          <label className="field"><span>Ou un autre nombre de votes</span><input id="vqty" type="number" inputMode="numeric" min="1" max="1000" value={qty} onChange={(e) => setQty(e.target.value)} /></label>
+          <div className="total"><span>Total à payer</span><b>{fcfa(total)}</b></div>
+          <div className="radios" role="radiogroup" aria-label="Moyen de paiement">
+            {methods.map((m) => <label key={m.id} className={'radio' + (chosen === m.id ? ' on' : '')}><input type="radio" name="vpay" checked={chosen === m.id} onChange={() => setMethod(m.id)} />{m.label}</label>)}
+          </div>
+          {livePayments(db) && needsPhone && <label className="field"><span>Numéro Mobile Money</span><input id="vphone" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="6 70 00 00 00" /></label>}
+          {err && <p className="err" role="alert">{err}</p>}
+          {info && <p className="ok" role="status">{info}</p>}
+          <button className="btn buy wide" type="button" disabled={busy || !methods.length || !n} onClick={pay}>{busy ? 'Validation en cours…' : `Payer ${fcfa(total)}`}</button>
+          <p className="muted small">{livePayments(db) ? 'Paiement sécurisé par Mobile Money. Les votes payés ne sont pas remboursables.' : 'Démonstration : le paiement est simulé, rien n’est débité.'}</p>
+        </>
+      )}
+    </section>
+  )
+}
+
+export default function ContestPage() {
+  const { id } = useParams()
+  const db = useDb()
+  const user = useUser()
+  const c = db.contests.find((x) => x.id === id)
+  usePageMeta({ title: c ? c.title : 'Concours', description: c ? (c.description || `Vote pour ton candidat : ${c.title}.`).slice(0, 150) : 'Concours', noindex: !c })
+  const [pick, setPick] = useState(null)
+  const [copied, setCopied] = useState(false)
+  if (!contestsOn(db)) return <Empty>Les concours ouvrent bientôt.</Empty>
+  if (!c) return <Empty>Concours introuvable. <Link to="/concours">Voir les concours</Link></Empty>
+  const st = contestState(c)
+  const r = contestResults(db, c)
+  const show = rankingVisible(db, c, user)
+  const open = votingOpen(c)
+  const cand = r.list.find((x) => x.id === pick)
+  const url = typeof location !== 'undefined' ? `${location.origin}/concours/${c.id}` : ''
+  async function share() {
+    try { if (navigator.share) await navigator.share({ title: c.title, url }); else { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000) } } catch { /* annulé */ }
+  }
+  const order = show ? r.list : [...r.list].sort((a, b) => a.position - b.position)
+  return (
+    <>
+      <Link to="/concours" className="muted small">← Tous les concours</Link>
+      <Pic path={c.coverPath} name={c.title} className="cbanner" />
+      <span className={'cstate ' + st}>{stateLabel(c, st)}</span>
+      <h1 className="h1">{c.title}</h1>
+      {c.status !== 'live' && c.status !== 'closed' && <p className="err">Ce concours n’est pas public : {stateLabel(c, c.status).toLowerCase()}.</p>}
+      <p className="muted">{open ? `Votes ouverts jusqu’au ${fmtDate(c.end)} (encore ${timeLeft(c.end)}).` : st === 'soon' ? `Les votes ouvrent le ${fmtDate(c.start)}.` : st === 'closed' ? 'Les votes sont terminés.' : ''} {fcfa(c.votePrice)} le vote.</p>
+      {c.description && <p className="pre">{c.description}</p>}
+      <div className="row wrap"><button className="btn ghost small" type="button" onClick={share}>{copied ? 'Lien copié' : 'Partager ce concours'}</button></div>
+
+      {cand && open && <VotePanel key={cand.id} c={c} cand={cand} onClose={() => setPick(null)} />}
+
+      <h2>{st === 'closed' ? 'Résultats' : show ? 'Classement' : 'Candidats'}</h2>
+      {!show && st !== 'closed' && <p className="muted small">Le classement est caché par l’organisateur jusqu’à la fin des votes.</p>}
+      <ul className="clist">
+        {order.map((x) => (
+          <li key={x.id} className="citem">
+            <span className="crank" aria-hidden="true">{show ? x.rank : ''}</span>
+            <Pic path={x.photoPath} name={x.name} />
+            <div className="cinfo">
+              <b>{x.name}{st === 'closed' && x.rank === 1 && r.total > 0 ? ' · Gagnant' : ''}</b>
+              {x.bio && <span className="muted small">{x.bio}</span>}
+              {show && <div className="bar" role="img" aria-label={`${x.votes} votes, ${x.pct} %`}><i style={{ width: `${x.pct}%` }} /></div>}
+              {show && <span className="small">{x.votes.toLocaleString('fr-FR')} vote{x.votes > 1 ? 's' : ''} · {x.pct} %</span>}
+            </div>
+            {open && <button className="btn buy small" type="button" onClick={() => { setPick(x.id); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Voter</button>}
+          </li>
+        ))}
+      </ul>
+      {show && r.total > 0 && <p className="muted small">Total : {r.total.toLocaleString('fr-FR')} votes.</p>}
+      {c.rules && <section className="panel"><h2>Règlement</h2><p className="pre">{c.rules}</p></section>}
+      <p className="muted small">Chaque vote est payant et définitif. VibeStore fournit la plateforme de vote ; le concours est organisé et sous la responsabilité de son organisateur. Voir les <Link to="/conditions">conditions</Link>.</p>
+    </>
+  )
+}

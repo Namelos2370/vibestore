@@ -64,19 +64,28 @@ export function Terms() {
         <li>Si une œuvre a été créée ou en partie générée avec une intelligence artificielle, l’artiste doit le déclarer lors de la mise en ligne.</li>
       </ul>
 
-      <h2>7. Comportements interdits</h2>
+      <h2>7. Concours et votes payants</h2>
+      <ul>
+        <li>{SITE.name} met à disposition une plateforme de vote en ligne. Chaque concours est créé, organisé et animé par son organisateur, qui en est seul responsable : règlement, choix et sincérité des candidats, désignation des gagnants, remise des prix, déclarations et autorisations nécessaires. {SITE.name} n’est ni l’organisateur ni le jury.</li>
+        <li>Un concours est vérifié par l’équipe {SITE.name} avant son ouverture, qui peut le refuser, le suspendre ou le clôturer s’il paraît contraire à la loi, aux bonnes mœurs ou à ces conditions.</li>
+        <li>Les votes sont payants, au prix fixé par l’organisateur et affiché avant paiement. Un vote payé est définitif et non remboursable, sauf erreur de {SITE.name} ou annulation du concours. Seuls les votes dont le paiement est confirmé sont comptés.</li>
+        <li>{SITE.name} perçoit une commission sur chaque vote (affichée dans l’espace de l’organisateur) ; le solde est reversé à l’organisateur par l’équipe {SITE.name}, sur le moyen de paiement qu’il a indiqué, après vérification.</li>
+        <li>Toute fraude (comptes multiples, achats de votes automatisés, paiements frauduleux) peut conduire à l’annulation des votes concernés et à la suspension du compte.</li>
+      </ul>
+
+      <h2>8. Comportements interdits</h2>
       <p>Il est interdit de contourner les protections du service, d’automatiser les achats ou les écoutes, de publier ou de diffuser un contenu illicite, haineux ou portant atteinte aux droits d’autrui, de tenter d’accéder aux comptes d’autres personnes ou de perturber le fonctionnement du site.</p>
 
-      <h2>8. Disponibilité et responsabilité</h2>
+      <h2>9. Disponibilité et responsabilité</h2>
       <p>Nous faisons au mieux pour que le service soit disponible en continu, sans pouvoir le garantir (maintenance, panne du réseau mobile ou d’un prestataire). {SITE.name} n’est pas responsable des dommages indirects, ni des interruptions dues à des événements extérieurs. Rien dans ces conditions n’exclut une responsabilité qui ne peut l’être selon la loi.</p>
 
-      <h2>9. Données personnelles</h2>
+      <h2>10. Données personnelles</h2>
       <p>Le traitement de tes données est décrit dans notre <Link to="/confidentialite">politique de confidentialité</Link>.</p>
 
-      <h2>10. Modification des conditions</h2>
+      <h2>11. Modification des conditions</h2>
       <p>Nous pouvons faire évoluer ces conditions. La date de version ci-dessus indique la dernière mise à jour ; en cas de changement important, nous te le signalerons dans l’application.</p>
 
-      <h2>11. Droit applicable</h2>
+      <h2>12. Droit applicable</h2>
       <p>Ces conditions sont régies par le droit camerounais. En cas de litige, nous cherchons d’abord une solution amiable ; à défaut, les tribunaux compétents de Yaoundé sont saisis.</p>
     </LegalShell>
   )
@@ -95,6 +104,7 @@ export function Privacy() {
         <li><b>Achats</b> : titres achetés, montants, mode et statut de paiement. Le numéro Mobile Money saisi pour payer est transmis à notre prestataire de paiement pour effectuer la transaction.</li>
         <li><b>Usage</b> : titres aimés, favoris, nombre d’écoutes, notifications lues.</li>
         <li><b>Artistes</b> : profil public, informations de contrat et de reversement (méthode et numéro de paiement), visibles par l’équipe VibeStore seulement.</li>
+        <li><b>Concours</b> : tes votes (candidat, nombre, montant, date) sont liés à ton compte mais ne sont jamais publics : seuls les totaux par candidat sont affichés. Les organisateurs de concours fournissent leurs informations de reversement, visibles par l’équipe VibeStore seulement.</li>
         <li><b>Notifications</b> : si tu les actives, un identifiant technique de ton appareil pour t’envoyer les alertes.</li>
         <li><b>Appareil</b> : sur ton téléphone, le panier, les favoris et, si tu le demandes, tes sons enregistrés pour l’écoute hors ligne.</li>
       </ul>

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { isClip, purchaseMedia, useDb, useUser, createArtist, createRelease, updateArtist, updateRelease, updateTrack, deleteArtist, deleteRelease, deleteTrack, createPromo, setPromoActive, deletePromo, deleteNotification, updateSettings, togglePayment, currentCommission, fcfa, MIN_PRICE, openRequests, purchasesOn, livePayments } from '../lib/store'
 import { Empty } from '../components/ui'
+import AdminContests from './AdminContests'
 import LyricsEditor from '../components/LyricsEditor'
 import { trackAudioUrl, announce } from '../lib/store'
 import { mmss } from '../lib/store'
@@ -376,6 +377,7 @@ function PromoManager({ admin, db }) {
 const ADMIN_GROUPS = [
   { id: 'pilotage', label: 'Aperçu', tabs: [['apercu', 'Aperçu']] },
   { id: 'catalogue', label: 'Catalogue', tabs: [['artistes', 'Artistes'], ['sons', 'Sons'], ['clips', 'Clips'], ['promos', 'Publicités']] },
+  { id: 'concours', label: 'Concours', tabs: [['concours', 'Concours']] },
   { id: 'communaute', label: 'Membres', tabs: [['inscrits', 'Inscrits'], ['demandes', 'Demandes'], ['annonces', 'Annonces']] },
   { id: 'finances', label: 'Finances', tabs: [['ventes', 'Ventes'], ['reversements', 'Reversements']] },
   { id: 'reglages', label: 'Réglages', tabs: [['reglages', 'Réglages']] },
@@ -454,6 +456,7 @@ export default function Admin() {
         </>
       )}
 
+      {tab === 'concours' && <AdminContests admin={user} />}
       {tab === 'inscrits' && <MembersTab db={db} admin={user} />}
       {tab === 'reversements' && <PayoutsTab onOpen={openSheet} admin={user} />}
       {tab === 'demandes' && <RequestsTab admin={user} />}

@@ -445,3 +445,28 @@ textarea{width:100%;font:inherit;color:inherit;background:var(--surface);border:
 .hp{position:absolute!important;left:-9999px;width:1px;height:1px;overflow:hidden}
 .ferr{color:var(--danger);font-size:14px;margin:4px 0 0}
 .check{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--muted);line-height:1.5}.check input{margin-top:3px;width:auto}.check a{color:var(--teal)}
+
+/* Concours et votes */
+.cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; margin-block: 18px; }
+.ccard { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; color: var(--ink); display: grid; min-width: 0; }
+.ccard:hover { border-color: var(--violet); text-decoration: none; }
+.ccover { width: 100%; aspect-ratio: 16/9; object-fit: cover; background: var(--surface2); display: grid; place-items: center; font: 800 40px var(--display); color: var(--muted); }
+.cbody { padding: 12px 14px 16px; display: grid; gap: 6px; }
+.cbanner { width: 100%; max-height: 260px; aspect-ratio: 16/9; object-fit: cover; border-radius: 14px; margin-block: 12px; background: var(--surface2); display: grid; place-items: center; font: 800 56px var(--display); color: var(--muted); }
+.cstate { display: inline-block; justify-self: start; font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: var(--surface2); border: 1px solid var(--line); }
+.cstate.live { color: var(--good); border-color: var(--good); }
+.cstate.closed { color: var(--muted); }
+.cstate.rejected { color: var(--danger); border-color: var(--danger); }
+.clist { list-style: none; display: grid; gap: 10px; padding: 0; margin-block: 12px; }
+.citem { display: flex; gap: 12px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; flex-wrap: wrap; }
+.crank { width: 28px; text-align: center; font: 800 18px var(--display); color: var(--violet); flex: none; }
+.cpic { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; flex: none; background: var(--surface2); display: grid; place-items: center; font: 800 22px var(--display); color: var(--muted); }
+.cinfo { flex: 1 1 160px; display: grid; gap: 4px; min-width: 0; }
+.bar { height: 8px; border-radius: 99px; background: var(--surface2); overflow: hidden; }
+.bar i { display: block; height: 100%; background: #7C3AED; }
+.packs { display: flex; gap: 8px; flex-wrap: wrap; margin-block: 10px; }
+.packs .chip.on { border-color: var(--violet); background: color-mix(in srgb, var(--violet) 18%, transparent); }
+.vphead { display: flex; gap: 12px; align-items: center; }
+.pre { white-space: pre-wrap; }
+.track.simple.col { display: block; }
+.stack { display: grid; gap: 10px; margin-top: 12px; }

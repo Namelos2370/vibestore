@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { useDb, useUser, featuredFirst, catalog, fcfa, trialDaysLeft, MIN_PRICE } from '../lib/store'
+import { useDb, useUser, contestsOn, featuredFirst, catalog, fcfa, trialDaysLeft, MIN_PRICE } from '../lib/store'
 import { AlbumCard, TrackRow, Empty, ClipCard } from '../components/ui'
 import { PoweredBy, PartnerBand } from '../components/BlueEnergy'
 import Dashboard from './Dashboard'
@@ -62,6 +62,13 @@ export default function Home() {
           ? <p><a className="btn buy big" href={contactHref()} rel="noopener">Distribuer ma musique</a></p>
           : <p><Link className="btn buy big" to="/compte">Distribuer ma musique</Link></p>}
       </section>
+      {contestsOn(db) && (
+        <section className="band">
+          <h2>Concours et votes</h2>
+          <p className="muted">Vote pour ton candidat préféré, ou organise ton propre concours (miss, talents, élections) : création gratuite, votes payés par Mobile Money.</p>
+          <div className="row"><Link className="btn buy big" to="/concours">Voir les concours</Link><Link className="btn ghost big" to="/organisateur">Organiser un concours</Link></div>
+        </section>
+      )}
       <section className="cta">
         <h2>Prêt à écouter ?</h2>
         <p className="muted">30 secondes gratuites sur chaque titre. Crée ton compte en une minute.</p>

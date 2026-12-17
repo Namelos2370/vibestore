@@ -752,3 +752,242 @@ drop policy if exists "a l'affiche: admin" on public.clip_boosts;
 create policy "a l'affiche: lecture" on public.clip_boosts for select using (true);
 create policy "a l'affiche: admin" on public.clip_boosts for all using (public.is_admin()) with check (public.is_admin());
 grant select on public.clip_boosts to anon, authenticated;
+
+-- ============================================================
+-- v1.9 : concours et votes en ligne payants
+--  - n'importe quel compte peut préparer un concours (brouillon), l'équipe VibeStore le valide
+--  - les votes sont payants (prix fixé par l'organisateur) ; seuls les votes PAYÉS comptent
+--  - VibeStore garde une commission sur chaque vote ; reversements manuels aux organisateurs
+--  - le détail des votants n'est jamais public : seul le classement l'est
+-- ============================================================
+alter table public.settings add column if not exists contests_enabled boolean not null default true;
+alter table public.settings add column if not exists vote_commission_pct numeric(5,2) not null default 15;
+
+create table if not exists public.contests (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  title text not null check (length(trim(title)) between 3 and 120),
+  description text not null default '',
+  rules text not null default '',
+  cover_path text,
+  vote_price integer not null default 100 check (vote_price between 50 and 100000),
+  starts_at timestamptz not null default now(),
+  ends_at timestamptz not null,
+  status text not null default 'draft' check (status in ('draft','pending','live','closed','rejected')),
+  show_ranking boolean not null default true,
+  reject_reason text not null default '',
+  created_at timestamptz not null default now(),
+  check (ends_at > starts_at)
+);
+create table if not exists public.contest_private (
+  contest_id uuid primary key references public.contests(id) on delete cascade,
+  payout_method text not null default 'momo',
+  payout_number text not null default '',
+  commission_pct numeric(5,2) check (commission_pct is null or commission_pct between 0 and 60)
+);
+create table if not exists public.contest_candidates (
+  id uuid primary key default gen_random_uuid(),
+  contest_id uuid not null references public.contests(id) on delete cascade,
+  name text not null check (length(trim(name)) between 2 and 80),
+  bio text not null default '',
+  photo_path text,
+  position integer not null default 0,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.contest_votes (
+  id uuid primary key default gen_random_uuid(),
+  contest_id uuid not null references public.contests(id) on delete cascade,
+  candidate_id uuid not null references public.contest_candidates(id) on delete cascade,
+  user_id uuid references public.profiles(id) on delete set null,
+  qty integer not null check (qty between 1 and 1000),
+  amount integer not null check (amount >= 0),
+  commission_pct numeric(5,2) not null,
+  method text not null default 'demo',
+  provider_ref text,
+  status text not null default 'paid' check (status in ('pending','paid','failed')),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.contest_payouts (
+  id uuid primary key default gen_random_uuid(),
+  contest_id uuid not null references public.contests(id) on delete cascade,
+  amount integer not null check (amount > 0),
+  method text not null default 'momo',
+  note text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists contest_votes_contest_idx on public.contest_votes (contest_id, status);
+create index if not exists contest_votes_ref_idx on public.contest_votes (provider_ref);
+create index if not exists contest_candidates_contest_idx on public.contest_candidates (contest_id);
+
+alter table public.contests enable row level security;
+alter table public.contest_private enable row level security;
+alter table public.contest_candidates enable row level security;
+alter table public.contest_votes enable row level security;
+alter table public.contest_payouts enable row level security;
+
+create or replace function public.contest_owner(p_contest uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.contests where id = p_contest and owner_id = auth.uid());
+$$;
+create or replace function public.contest_visible(p_contest uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.contests c where c.id = p_contest and (c.status in ('live','closed') or c.owner_id = auth.uid() or public.is_admin()));
+$$;
+
+drop policy if exists "concours: lecture" on public.contests;
+drop policy if exists "concours: creation" on public.contests;
+drop policy if exists "concours: modif proprietaire" on public.contests;
+drop policy if exists "concours: suppression" on public.contests;
+drop policy if exists "concours: admin" on public.contests;
+create policy "concours: lecture" on public.contests for select using (status in ('live','closed') or owner_id = auth.uid() or public.is_admin());
+create policy "concours: creation" on public.contests for insert with check (owner_id = auth.uid() and status = 'draft');
+create policy "concours: modif proprietaire" on public.contests for update using (owner_id = auth.uid() and status in ('draft','pending','rejected')) with check (owner_id = auth.uid());
+create policy "concours: suppression" on public.contests for delete using ((owner_id = auth.uid() and status in ('draft','rejected')) or public.is_admin());
+create policy "concours: admin" on public.contests for update using (public.is_admin()) with check (public.is_admin());
+
+-- Le proprietaire ne peut que passer brouillon/refuse -> en attente (ou retirer sa demande) ; jamais valider lui-meme.
+create or replace function public.contests_guard() returns trigger language plpgsql as $$
+begin
+  if public.is_admin() or coalesce(auth.role(), '') = 'service_role' then return new; end if;
+  if new.owner_id <> old.owner_id then raise exception 'Le propriétaire ne peut pas être changé.'; end if;
+  if new.status <> old.status and not (
+       (old.status in ('draft','rejected') and new.status = 'pending')
+    or (old.status = 'pending' and new.status = 'draft')) then
+    raise exception 'Seule l''équipe VibeStore peut valider ou clôturer un concours.';
+  end if;
+  if new.status = 'pending' and old.status <> 'pending' and new.ends_at <= now() then raise exception 'La date de fin doit être dans le futur.'; end if;
+  return new;
+end $$;
+drop trigger if exists contests_guard_trg on public.contests;
+create trigger contests_guard_trg before update on public.contests for each row execute function public.contests_guard();
+
+drop policy if exists "concours prive: proprietaire" on public.contest_private;
+drop policy if exists "concours prive: admin" on public.contest_private;
+create policy "concours prive: proprietaire" on public.contest_private for all using (public.contest_owner(contest_id)) with check (public.contest_owner(contest_id) and commission_pct is null);
+create policy "concours prive: admin" on public.contest_private for all using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "candidats: lecture" on public.contest_candidates;
+drop policy if exists "candidats: ecriture proprietaire" on public.contest_candidates;
+drop policy if exists "candidats: admin" on public.contest_candidates;
+create policy "candidats: lecture" on public.contest_candidates for select using (public.contest_visible(contest_id));
+create policy "candidats: ecriture proprietaire" on public.contest_candidates for all
+  using (public.contest_owner(contest_id) and exists (select 1 from public.contests c where c.id = contest_id and c.status in ('draft','rejected')))
+  with check (public.contest_owner(contest_id) and exists (select 1 from public.contests c where c.id = contest_id and c.status in ('draft','rejected')));
+create policy "candidats: admin" on public.contest_candidates for all using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "votes: lecture" on public.contest_votes;
+drop policy if exists "votes: admin" on public.contest_votes;
+create policy "votes: lecture" on public.contest_votes for select using (user_id = auth.uid() or public.contest_owner(contest_id) or public.is_admin());
+create policy "votes: admin" on public.contest_votes for all using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "reversements concours: lecture" on public.contest_payouts;
+drop policy if exists "reversements concours: admin" on public.contest_payouts;
+create policy "reversements concours: lecture" on public.contest_payouts for select using (public.contest_owner(contest_id) or public.is_admin());
+create policy "reversements concours: admin" on public.contest_payouts for all using (public.is_admin()) with check (public.is_admin());
+
+grant select on public.contests, public.contest_candidates to anon, authenticated;
+grant select, insert, update, delete on public.contests, public.contest_private, public.contest_candidates to authenticated;
+grant select on public.contest_votes, public.contest_payouts to authenticated;
+
+-- Photos des concours et candidats : un compte connecte peut deposer dans le dossier « contest- » de sa propre creation.
+drop policy if exists "covers: ecriture organisateur" on storage.objects;
+create policy "covers: ecriture organisateur" on storage.objects for all
+  using (bucket_id = 'covers' and name like 'contest-%' and auth.uid() is not null)
+  with check (bucket_id = 'covers' and name like 'contest-%' and auth.uid() is not null);
+
+-- Classement public : total des votes PAYES par candidat, seulement si le classement est visible.
+create or replace function public.contest_tally() returns table (contest_id uuid, candidate_id uuid, votes bigint)
+language sql stable security definer set search_path = public as $$
+  select v.contest_id, v.candidate_id, sum(v.qty)::bigint
+  from public.contest_votes v join public.contests c on c.id = v.contest_id
+  where v.status = 'paid'
+    and (c.status in ('live','closed') or c.owner_id = auth.uid() or public.is_admin())
+    and (c.show_ranking or c.status = 'closed' or now() >= c.ends_at or c.owner_id = auth.uid() or public.is_admin())
+  group by v.contest_id, v.candidate_id;
+$$;
+grant execute on function public.contest_tally() to anon, authenticated;
+
+-- Controles communs avant un vote ; renvoie le concours et la commission.
+create or replace function public._vote_check(p_user uuid, p_candidate uuid, p_qty integer, out c public.contests, out cand public.contest_candidates, out pct numeric)
+language plpgsql security definer set search_path = public as $$
+declare s public.settings%rowtype;
+begin
+  select * into s from public.settings where id = 1;
+  if not s.contests_enabled then raise exception 'Les concours ne sont pas ouverts pour le moment.'; end if;
+  if p_user is null or not exists (select 1 from public.profiles where id = p_user) then raise exception 'Connecte-toi pour voter.'; end if;
+  if exists (select 1 from public.profiles where id = p_user and blocked) then raise exception 'Ce compte est suspendu.'; end if;
+  if p_qty is null or p_qty < 1 or p_qty > 1000 then raise exception 'Choisis entre 1 et 1000 votes.'; end if;
+  select * into cand from public.contest_candidates where id = p_candidate;
+  if not found then raise exception 'Candidat introuvable.'; end if;
+  select * into c from public.contests where id = cand.contest_id;
+  if c.status <> 'live' then raise exception 'Ce concours n''est pas ouvert aux votes.'; end if;
+  if now() < c.starts_at then raise exception 'Les votes ne sont pas encore ouverts.'; end if;
+  if now() >= c.ends_at then raise exception 'Les votes sont terminés.'; end if;
+  select coalesce((select commission_pct from public.contest_private where contest_id = c.id), s.vote_commission_pct) into pct;
+end $$;
+revoke execute on function public._vote_check(uuid, uuid, integer) from public, anon, authenticated;
+
+-- Vote SIMULE (démonstration, tant que le paiement réel n'est pas activé).
+create or replace function public.simulate_vote(p_candidate uuid, p_qty integer, p_method text) returns public.contest_votes
+language plpgsql security definer set search_path = public as $$
+declare
+  s public.settings%rowtype;
+  chk record;
+  row public.contest_votes%rowtype;
+begin
+  select * into s from public.settings where id = 1;
+  if not s.demo_payments then raise exception 'Le paiement réel est activé : utilise le paiement Mobile Money.'; end if;
+  select * into chk from public._vote_check(auth.uid(), p_candidate, p_qty);
+  insert into public.contest_votes (contest_id, candidate_id, user_id, qty, amount, commission_pct, method, status)
+    values ((chk.c).id, p_candidate, auth.uid(), p_qty, p_qty * (chk.c).vote_price, chk.pct, coalesce(p_method, 'demo'), 'paid') returning * into row;
+  return row;
+end $$;
+grant execute on function public.simulate_vote(uuid, integer, text) to authenticated;
+
+-- Vote en attente de paiement reel (appelé par le serveur uniquement).
+create or replace function public.create_pending_vote(p_user uuid, p_candidate uuid, p_qty integer, p_method text, p_ref text) returns public.contest_votes
+language plpgsql security definer set search_path = public as $$
+declare
+  s public.settings%rowtype;
+  chk record;
+  row public.contest_votes%rowtype;
+begin
+  select * into s from public.settings where id = 1;
+  if s.demo_payments then raise exception 'Le paiement réel n''est pas activé.'; end if;
+  if not exists (select 1 from jsonb_array_elements(s.payment_methods) m where m->>'id' = p_method and (m->>'enabled')::boolean) then
+    raise exception 'Choisis un moyen de paiement disponible.';
+  end if;
+  select * into chk from public._vote_check(p_user, p_candidate, p_qty);
+  update public.contest_votes set status = 'failed' where user_id = p_user and status = 'pending';
+  insert into public.contest_votes (contest_id, candidate_id, user_id, qty, amount, commission_pct, method, provider_ref, status)
+    values ((chk.c).id, p_candidate, p_user, p_qty, p_qty * (chk.c).vote_price, chk.pct, p_method, p_ref, 'pending') returning * into row;
+  return row;
+end $$;
+revoke execute on function public.create_pending_vote(uuid, uuid, integer, text, text) from public, anon, authenticated;
+grant execute on function public.create_pending_vote(uuid, uuid, integer, text, text) to service_role;
+
+-- finalize_order conclut aussi les votes (même référence de paiement).
+create or replace function public.finalize_order(p_ref text, p_ok boolean) returns integer
+language plpgsql security definer set search_path = public as $$
+declare n integer; m integer;
+begin
+  update public.purchases set status = case when p_ok then 'paid' else 'failed' end where provider_ref = p_ref and status = 'pending';
+  get diagnostics n = row_count;
+  update public.contest_votes set status = case when p_ok then 'paid' else 'failed' end where provider_ref = p_ref and status = 'pending';
+  get diagnostics m = row_count;
+  return n + m;
+end $$;
+revoke execute on function public.finalize_order(text, boolean) from public, anon, authenticated;
+grant execute on function public.finalize_order(text, boolean) to service_role;
+
+-- Statistiques de vote d'un concours pour l'organisateur et l'admin (sans identité des votants).
+create or replace function public.contest_money(p_contest uuid) returns table (votes bigint, gross bigint, net bigint, paid bigint)
+language sql stable security definer set search_path = public as $$
+  select coalesce(sum(v.qty), 0)::bigint,
+         coalesce(sum(v.amount), 0)::bigint,
+         coalesce(round(sum(v.amount * (1 - v.commission_pct / 100.0))), 0)::bigint,
+         (select coalesce(sum(p.amount), 0) from public.contest_payouts p where p.contest_id = p_contest)::bigint
+  from public.contest_votes v
+  where v.contest_id = p_contest and v.status = 'paid' and (public.contest_owner(p_contest) or public.is_admin());
+$$;
+grant execute on function public.contest_money(uuid) to authenticated;
