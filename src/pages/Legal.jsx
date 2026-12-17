@@ -78,7 +78,7 @@ export function Terms() {
         <li>{SITE.name} met à disposition une plateforme de vente de billets. Chaque événement est créé et organisé par son organisateur, seul responsable de son contenu, de sa tenue, de la sécurité, des autorisations nécessaires et de l’accueil du public. {SITE.name} n’est pas l’organisateur de l’événement.</li>
         <li>Un événement est vérifié par l’équipe {SITE.name} avant l’ouverture des ventes, qui peut le refuser, le suspendre ou le clôturer s’il paraît contraire à la loi ou à ces conditions.</li>
         <li>Un compte est nécessaire pour acheter un billet : le billet et son QR code sont rangés dans « Mes billets ». Le QR code est personnel et ne vaut que pour une seule entrée : le premier passage est validé, un billet copié ou partagé ne passera plus. Ne le diffuse pas.</li>
-        <li>Un billet payé n’est ni remboursable ni échangeable, sauf annulation de l’événement par l’organisateur (le remboursement relève alors de l’organisateur) ou erreur de {SITE.name}.</li>
+        <li>Un billet payé n’est ni remboursable ni échangeable par {SITE.name}, dans aucun cas. {SITE.name} ne connaît pas le détail de ce que chaque personne a payé et ne rembourse pas les billets. Si l’organisateur annule ou reporte son événement, c’est à lui seul de rembourser ou d’indemniser les acheteurs, directement. La commission de {SITE.name} n’est en aucun cas remboursable.</li>
         <li>{SITE.name} perçoit une commission sur chaque billet (affichée dans l’espace de l’organisateur) ; le solde est reversé à l’organisateur par l’équipe {SITE.name}, sur le moyen de paiement qu’il a indiqué, après vérification.</li>
       </ul>
 
