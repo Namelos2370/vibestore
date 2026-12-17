@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useApp } from '../lib/AppContext'
-import { autoPush, catalog, featuredFirst, owns, useDb, useUser, useUnread, signOut, openRequests, purchasesOn, contestsOn, trialDaysLeft, mmss, PREVIEW_SECONDS, fcfa } from '../lib/store'
+import { autoPush, catalog, featuredFirst, owns, useDb, useUser, useUnread, signOut, openRequests, purchasesOn, contestsOn, ticketsOn, trialDaysLeft, mmss, PREVIEW_SECONDS, fcfa } from '../lib/store'
 import { AddButton, Cover } from './ui'
 import InstallPrompt from './InstallPrompt'
 import { PoweredBy } from './BlueEnergy'
@@ -66,7 +66,9 @@ function Drawer({ open, onClose }) {
             <Row to="/compte?v=secu">Sécurité</Row>
             <Row to="/bibliotheque">Ma musique</Row>
             <Row to="/notifications">Notifications</Row>
+            {ticketsOn(db) && <Row to="/mes-billets">Mes billets</Row>}
             {contestsOn(db) && <Row to="/organisateur">Mes concours</Row>}
+            {ticketsOn(db) && <Row to="/organisateur/evenements">Mes événements</Row>}
             {user.role === 'artist' && <Row to="/studio">Mon studio</Row>}
             {user.role === 'admin' && <Row to="/admin">Administration</Row>}
           </>
@@ -214,6 +216,7 @@ export default function Layout() {
         <span>© ETS VibeStore · Yaoundé, Cameroun</span>
         <span className="footlinks">
           {contestsOn(db) && <Link to="/organisateur">Organiser un concours</Link>}
+          {ticketsOn(db) && <Link to="/organisateur/evenements">Vendre des billets</Link>}
           <Link to="/conditions">Conditions</Link>
           <Link to="/confidentialite">Confidentialité</Link>
           <button type="button" className="linkbtn" onClick={openCookieSettings}>Cookies</button>

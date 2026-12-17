@@ -19,3 +19,6 @@ export function Pic({ path, name, className = 'cpic' }) {
 export const stateLabel = (c, st) => (st === 'closed' ? 'Terminé' : st === 'soon' ? 'Bientôt' : st === 'live' ? 'Votes ouverts' : st === 'pending' ? 'En attente de validation' : st === 'rejected' ? 'Refusé' : 'Brouillon')
 
 export function PriceTag({ c }) { return <span className="muted small">{fcfa(c.votePrice)} le vote</span> }
+
+export const evStateLabel = (st) => (st === 'closed' ? 'Terminé' : st === 'live' ? 'Billets en vente' : st === 'pending' ? 'En attente de validation' : st === 'rejected' ? 'Refusé' : 'Brouillon')
+export const fmtDay = (ms) => new Date(ms).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })

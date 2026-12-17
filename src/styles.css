@@ -529,3 +529,15 @@ textarea{width:100%;font:inherit;color:inherit;background:var(--surface);border:
 .drow:hover { background: var(--surface2); }
 .drow.out { margin-top: 18px; color: var(--danger); border-top: 1px solid var(--line); border-radius: 0; padding-top: 16px; }
 .dtheme { padding: 6px 10px; }
+
+.qrbox { position: relative; display: grid; place-items: center; background: #fff; border-radius: 12px; padding: 10px; margin: 10px auto; width: fit-content; }
+.qrimg { display: block; max-width: 100%; height: auto; }
+.qrimg.ph { background: #eee; border-radius: 6px; }
+.qrused { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.55); color: #fff; font: 800 22px var(--display); border-radius: 12px; }
+.ticket { display: grid; gap: 4px; text-align: center; }
+.ticket.used { opacity: .75; }
+.tcodeline { font: 700 16px ui-monospace, monospace; letter-spacing: .08em; }
+.scanvideo { width: 100%; max-height: 320px; border-radius: 12px; background: #000; margin-bottom: 10px; object-fit: cover; }
+.scanres { display: grid; gap: 2px; padding: 16px; border-radius: 12px; margin-top: 12px; font-size: 18px; text-align: center; color: #fff; }
+.scanres.ok { background: #0E7A4B; }
+.scanres.bad { background: #C21E3A; }

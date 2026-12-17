@@ -1176,3 +1176,256 @@ begin
 end $$;
 revoke execute on function public.review_application(uuid, boolean) from public, anon;
 grant execute on function public.review_application(uuid, boolean) to authenticated;
+
+-- ============================================================
+-- v1.13 : billetterie (événements, types de billets, billets à QR code, contrôle à l'entrée)
+--  - un compte prépare un événement (brouillon), l'équipe VibeStore le valide
+--  - l'acheteur doit avoir un compte : ses billets sont dans « Mes billets »
+--  - chaque billet a un code unique (le QR code) ; il ne peut entrer qu'une fois
+--  - commission VibeStore par billet ; reversements manuels aux organisateurs
+-- ============================================================
+alter table public.settings add column if not exists tickets_enabled boolean not null default true;
+alter table public.settings add column if not exists ticket_commission_pct numeric(5,2) not null default 10;
+
+create table if not exists public.events (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  title text not null check (length(trim(title)) between 3 and 120),
+  description text not null default '',
+  venue text not null default '',
+  city text not null default '',
+  cover_path text,
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  status text not null default 'draft' check (status in ('draft','pending','live','closed','rejected')),
+  reject_reason text not null default '',
+  created_at timestamptz not null default now(),
+  check (ends_at > starts_at)
+);
+create table if not exists public.event_private (
+  event_id uuid primary key references public.events(id) on delete cascade,
+  payout_method text not null default 'momo',
+  payout_number text not null default '',
+  commission_pct numeric(5,2) check (commission_pct is null or commission_pct between 0 and 60)
+);
+create table if not exists public.ticket_types (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references public.events(id) on delete cascade,
+  name text not null check (length(trim(name)) between 2 and 60),
+  price integer not null check (price between 500 and 1000000),
+  quantity integer not null check (quantity between 1 and 100000),
+  position integer not null default 0,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.tickets (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references public.events(id) on delete cascade,
+  type_id uuid not null references public.ticket_types(id) on delete cascade,
+  buyer_id uuid references public.profiles(id) on delete set null,
+  code text not null unique default upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 12)),
+  price integer not null check (price >= 0),
+  commission_pct numeric(5,2) not null,
+  method text not null default 'demo',
+  provider_ref text,
+  status text not null default 'valid' check (status in ('pending','valid','used','failed')),
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.event_payouts (
+  id uuid primary key default gen_random_uuid(),
+  event_id uuid not null references public.events(id) on delete cascade,
+  amount integer not null check (amount > 0),
+  method text not null default 'momo',
+  note text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists tickets_event_idx on public.tickets (event_id, status);
+create index if not exists tickets_type_idx on public.tickets (type_id, status);
+create index if not exists tickets_buyer_idx on public.tickets (buyer_id);
+create index if not exists tickets_ref_idx on public.tickets (provider_ref);
+create index if not exists ticket_types_event_idx on public.ticket_types (event_id);
+
+alter table public.events enable row level security;
+alter table public.event_private enable row level security;
+alter table public.ticket_types enable row level security;
+alter table public.tickets enable row level security;
+alter table public.event_payouts enable row level security;
+
+create or replace function public.event_owner(p_event uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.events where id = p_event and owner_id = auth.uid());
+$$;
+create or replace function public.event_visible(p_event uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.events e where e.id = p_event and (e.status in ('live','closed') or e.owner_id = auth.uid() or public.is_admin()));
+$$;
+create or replace function public.event_editable(p_event uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.events e where e.id = p_event and e.owner_id = auth.uid() and e.status in ('draft','rejected'));
+$$;
+
+drop policy if exists "evenements: lecture" on public.events;
+drop policy if exists "evenements: creation" on public.events;
+drop policy if exists "evenements: modif proprietaire" on public.events;
+drop policy if exists "evenements: suppression" on public.events;
+drop policy if exists "evenements: admin" on public.events;
+create policy "evenements: lecture" on public.events for select using (status in ('live','closed') or owner_id = auth.uid() or public.is_admin());
+create policy "evenements: creation" on public.events for insert with check (owner_id = auth.uid() and status = 'draft');
+create policy "evenements: modif proprietaire" on public.events for update using (owner_id = auth.uid() and status in ('draft','pending','rejected')) with check (owner_id = auth.uid());
+create policy "evenements: suppression" on public.events for delete using ((owner_id = auth.uid() and status in ('draft','rejected')) or public.is_admin());
+create policy "evenements: admin" on public.events for update using (public.is_admin()) with check (public.is_admin());
+
+create or replace function public.events_guard() returns trigger language plpgsql as $$
+begin
+  if public.is_admin() or coalesce(auth.role(), '') = 'service_role' then return new; end if;
+  if new.owner_id <> old.owner_id then raise exception 'Le propriétaire ne peut pas être changé.'; end if;
+  if new.status <> old.status and not (
+       (old.status in ('draft','rejected') and new.status = 'pending')
+    or (old.status = 'pending' and new.status = 'draft')) then
+    raise exception 'Seule l''équipe VibeStore peut valider ou clôturer un événement.';
+  end if;
+  if new.status = 'pending' and old.status <> 'pending' and new.ends_at <= now() then raise exception 'La fin de l''événement doit être dans le futur.'; end if;
+  return new;
+end $$;
+drop trigger if exists events_guard_trg on public.events;
+create trigger events_guard_trg before update on public.events for each row execute function public.events_guard();
+
+drop policy if exists "evenement prive: proprietaire" on public.event_private;
+drop policy if exists "evenement prive: admin" on public.event_private;
+create policy "evenement prive: proprietaire" on public.event_private for all using (public.event_owner(event_id)) with check (public.event_owner(event_id) and commission_pct is null);
+create policy "evenement prive: admin" on public.event_private for all using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "types billets: lecture" on public.ticket_types;
+drop policy if exists "types billets: ecriture proprietaire" on public.ticket_types;
+drop policy if exists "types billets: admin" on public.ticket_types;
+create policy "types billets: lecture" on public.ticket_types for select using (public.event_visible(event_id));
+create policy "types billets: ecriture proprietaire" on public.ticket_types for all using (public.event_editable(event_id)) with check (public.event_editable(event_id));
+create policy "types billets: admin" on public.ticket_types for all using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "billets: lecture" on public.tickets;
+drop policy if exists "billets: admin" on public.tickets;
+create policy "billets: lecture" on public.tickets for select using (buyer_id = auth.uid() or public.event_owner(event_id) or public.is_admin());
+create policy "billets: admin" on public.tickets for all using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "reversements evenements: lecture" on public.event_payouts;
+drop policy if exists "reversements evenements: admin" on public.event_payouts;
+create policy "reversements evenements: lecture" on public.event_payouts for select using (public.event_owner(event_id) or public.is_admin());
+create policy "reversements evenements: admin" on public.event_payouts for all using (public.is_admin()) with check (public.is_admin());
+
+grant select on public.events, public.ticket_types to anon, authenticated;
+grant select, insert, update, delete on public.events, public.event_private, public.ticket_types to authenticated;
+grant select on public.tickets, public.event_payouts to authenticated;
+
+drop policy if exists "covers: ecriture evenements" on storage.objects;
+create policy "covers: ecriture evenements" on storage.objects for all
+  using (bucket_id = 'covers' and name like 'event-%' and auth.uid() is not null)
+  with check (bucket_id = 'covers' and name like 'event-%' and auth.uid() is not null);
+
+-- Billets vendus (ou en cours de paiement depuis moins de 15 min) par type : public, sans identité.
+create or replace function public.ticket_sold() returns table (type_id uuid, sold bigint)
+language sql stable security definer set search_path = public as $$
+  select t.type_id, count(*)::bigint
+  from public.tickets t join public.events e on e.id = t.event_id
+  where e.status in ('live','closed')
+    and (t.status in ('valid','used') or (t.status = 'pending' and t.created_at > now() - interval '15 minutes'))
+  group by t.type_id;
+$$;
+grant execute on function public.ticket_sold() to anon, authenticated;
+
+-- Contrôles communs avant l'achat de billets.
+create or replace function public._ticket_check(p_user uuid, p_type uuid, p_qty integer, out tt public.ticket_types, out ev public.events, out pct numeric)
+language plpgsql security definer set search_path = public as $$
+declare s public.settings%rowtype; v_sold integer;
+begin
+  select * into s from public.settings where id = 1;
+  if not s.tickets_enabled then raise exception 'La billetterie n''est pas ouverte pour le moment.'; end if;
+  if p_user is null or not exists (select 1 from public.profiles where id = p_user) then raise exception 'Connecte-toi pour acheter un billet.'; end if;
+  if exists (select 1 from public.profiles where id = p_user and blocked) then raise exception 'Ce compte est suspendu.'; end if;
+  if p_qty is null or p_qty < 1 or p_qty > 10 then raise exception 'Choisis entre 1 et 10 billets.'; end if;
+  select * into tt from public.ticket_types where id = p_type;
+  if not found then raise exception 'Billet introuvable.'; end if;
+  select * into ev from public.events where id = tt.event_id;
+  if ev.status <> 'live' then raise exception 'La vente de billets n''est pas ouverte pour cet événement.'; end if;
+  if now() >= ev.ends_at then raise exception 'Cet événement est terminé.'; end if;
+  select count(*) into v_sold from public.tickets where type_id = p_type and (status in ('valid','used') or (status = 'pending' and created_at > now() - interval '15 minutes'));
+  if v_sold + p_qty > tt.quantity then
+    raise exception '%', case when tt.quantity - v_sold <= 0 then 'Ce billet est épuisé.' else 'Il ne reste que ' || (tt.quantity - v_sold) || ' billet(s) de ce type.' end;
+  end if;
+  select coalesce((select commission_pct from public.event_private where event_id = ev.id), s.ticket_commission_pct) into pct;
+end $$;
+revoke execute on function public._ticket_check(uuid, uuid, integer) from public, anon, authenticated;
+
+-- Achat SIMULE (démonstration, tant que le paiement réel n'est pas activé).
+create or replace function public.simulate_ticket_order(p_type uuid, p_qty integer, p_method text) returns integer
+language plpgsql security definer set search_path = public as $$
+declare s public.settings%rowtype; chk record; i integer;
+begin
+  select * into s from public.settings where id = 1;
+  if not s.demo_payments then raise exception 'Le paiement réel est activé : utilise le paiement Mobile Money.'; end if;
+  perform pg_advisory_xact_lock(hashtext(p_type::text));
+  select * into chk from public._ticket_check(auth.uid(), p_type, p_qty);
+  for i in 1..p_qty loop
+    insert into public.tickets (event_id, type_id, buyer_id, price, commission_pct, method, status)
+      values ((chk.ev).id, p_type, auth.uid(), (chk.tt).price, chk.pct, coalesce(p_method, 'demo'), 'valid');
+  end loop;
+  return p_qty * (chk.tt).price;
+end $$;
+grant execute on function public.simulate_ticket_order(uuid, integer, text) to authenticated;
+
+-- Billets en attente de paiement réel (appelé par le serveur uniquement) ; renvoie le montant total.
+create or replace function public.create_pending_ticket_order(p_user uuid, p_type uuid, p_qty integer, p_method text, p_ref text) returns integer
+language plpgsql security definer set search_path = public as $$
+declare s public.settings%rowtype; chk record; i integer;
+begin
+  select * into s from public.settings where id = 1;
+  if s.demo_payments then raise exception 'Le paiement réel n''est pas activé.'; end if;
+  if not exists (select 1 from jsonb_array_elements(s.payment_methods) m where m->>'id' = p_method and (m->>'enabled')::boolean) then
+    raise exception 'Choisis un moyen de paiement disponible.';
+  end if;
+  perform pg_advisory_xact_lock(hashtext(p_type::text));
+  update public.tickets set status = 'failed' where buyer_id = p_user and status = 'pending' and created_at < now() - interval '3 minutes';
+  select * into chk from public._ticket_check(p_user, p_type, p_qty);
+  if (select count(*) from public.tickets where buyer_id = p_user and status = 'pending' and created_at > now() - interval '10 minutes') >= 10 then
+    raise exception 'Trop de tentatives. Réessaie dans quelques minutes.';
+  end if;
+  for i in 1..p_qty loop
+    insert into public.tickets (event_id, type_id, buyer_id, price, commission_pct, method, provider_ref, status)
+      values ((chk.ev).id, p_type, p_user, (chk.tt).price, chk.pct, p_method, p_ref, 'pending');
+  end loop;
+  return p_qty * (chk.tt).price;
+end $$;
+revoke execute on function public.create_pending_ticket_order(uuid, uuid, integer, text, text) from public, anon, authenticated;
+grant execute on function public.create_pending_ticket_order(uuid, uuid, integer, text, text) to service_role;
+
+-- La confirmation du paiement conclut aussi les billets.
+create or replace function public.finalize_order(p_ref text, p_ok boolean) returns integer
+language plpgsql security definer set search_path = public as $$
+declare n integer; m integer; k integer;
+begin
+  update public.purchases set status = case when p_ok then 'paid' else 'failed' end where provider_ref = p_ref and status = 'pending';
+  get diagnostics n = row_count;
+  update public.contest_votes set status = case when p_ok then 'paid' else 'failed' end where provider_ref = p_ref and status = 'pending';
+  get diagnostics m = row_count;
+  update public.tickets set status = case when p_ok then 'valid' else 'failed' end where provider_ref = p_ref and status = 'pending';
+  get diagnostics k = row_count;
+  return n + m + k;
+end $$;
+revoke execute on function public.finalize_order(text, boolean) from public, anon, authenticated;
+grant execute on function public.finalize_order(text, boolean) to service_role;
+
+-- Contrôle à l'entrée : le propriétaire de l'événement (ou l'équipe) scanne un code ; un billet ne passe qu'une fois.
+create or replace function public.checkin_ticket(p_event uuid, p_code text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare t public.tickets%rowtype; tn text; v_code text := upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+begin
+  if not (public.event_owner(p_event) or public.is_admin()) then raise exception 'Réservé à l''organisateur de l''événement.'; end if;
+  select * into t from public.tickets where code = v_code for update;
+  if not found or t.status in ('pending','failed') then return jsonb_build_object('result', 'invalid'); end if;
+  if t.event_id <> p_event then return jsonb_build_object('result', 'other_event'); end if;
+  select name into tn from public.ticket_types where id = t.type_id;
+  if t.status = 'used' then return jsonb_build_object('result', 'used', 'type', tn, 'used_at', t.used_at); end if;
+  update public.tickets set status = 'used', used_at = now() where id = t.id;
+  return jsonb_build_object('result', 'ok', 'type', tn);
+end $$;
+revoke execute on function public.checkin_ticket(uuid, text) from public, anon;
+grant execute on function public.checkin_ticket(uuid, text) to authenticated;

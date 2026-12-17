@@ -39,6 +39,8 @@ function seed() {
       promoMonths: 6,
       contestsEnabled: true,
       voteCommissionPct: 15,
+      ticketsEnabled: true,
+      ticketCommissionPct: 10,
       launchAt: now,
       minPrice: MIN_PRICE,
       paymentMethods: [
@@ -52,9 +54,9 @@ function seed() {
 
 function emptyDb() {
   return {
-    users: [], artists: [], albums: [], tracks: [], purchases: [], notifications: [], likes: [], likeCounts: {}, members: [], priv: {}, notes: {}, invites: {}, payouts: [], requests: [], promos: [], clipCampaigns: [], clipEarnings: [], boosts: [], contests: [], candidates: [], contestVotes: [], contestPrivate: {}, contestPayouts: [], tally: {}, applications: [],
+    users: [], artists: [], albums: [], tracks: [], purchases: [], notifications: [], likes: [], likeCounts: {}, members: [], priv: {}, notes: {}, invites: {}, payouts: [], requests: [], promos: [], clipCampaigns: [], clipEarnings: [], boosts: [], contests: [], candidates: [], contestVotes: [], contestPrivate: {}, contestPayouts: [], tally: {}, applications: [], events: [], ticketTypes: [], tickets: [], eventPrivate: {}, eventPayouts: [], sold: {},
     settings: {
-      commissionPct: 20, promoCommissionPct: 15, promoMonths: 6, contestsEnabled: true, voteCommissionPct: 15, launchAt: Date.now(), minPrice: MIN_PRICE,
+      commissionPct: 20, promoCommissionPct: 15, promoMonths: 6, contestsEnabled: true, voteCommissionPct: 15, ticketsEnabled: true, ticketCommissionPct: 10, launchAt: Date.now(), minPrice: MIN_PRICE,
       paymentMethods: [
         { id: 'momo', label: 'MTN Mobile Money', enabled: true },
         { id: 'om', label: 'Orange Money', enabled: true },
@@ -92,6 +94,13 @@ if (!db.contestPrivate) db.contestPrivate = {}
 if (!db.contestPayouts) db.contestPayouts = []
 if (!db.tally) db.tally = {}
 if (!db.applications) db.applications = []
+if (!db.events) db.events = []
+if (!db.ticketTypes) db.ticketTypes = []
+if (!db.tickets) db.tickets = []
+if (!db.eventPrivate) db.eventPrivate = {}
+if (!db.eventPayouts) db.eventPayouts = []
+if (!db.sold) db.sold = {}
+if (db.settings && db.settings.ticketsEnabled === undefined) { db.settings.ticketsEnabled = true; db.settings.ticketCommissionPct = 10 }
 if (db.settings && db.settings.contestsEnabled === undefined) { db.settings.contestsEnabled = true; db.settings.voteCommissionPct = 15 }
 let me = null // utilisateur connecté (mode Supabase)
 let version = 0
@@ -345,7 +354,7 @@ const mapPurchase = (p) => ({ id: p.id, userId: p.user_id, itemType: p.item_type
 const mapSettings = (s) => ({
   commissionPct: Number(s.commission_pct), promoCommissionPct: Number(s.promo_commission_pct), promoMonths: s.promo_months,
   launchAt: ms(s.launch_at), minPrice: s.min_price, paymentMethods: s.payment_methods, purchasesEnabled: s.purchases_enabled !== false, demoPayments: s.demo_payments !== false,
-  contestsEnabled: s.contests_enabled !== false, voteCommissionPct: s.vote_commission_pct == null ? 15 : Number(s.vote_commission_pct),
+  contestsEnabled: s.contests_enabled !== false, voteCommissionPct: s.vote_commission_pct == null ? 15 : Number(s.vote_commission_pct), ticketsEnabled: s.tickets_enabled !== false, ticketCommissionPct: s.ticket_commission_pct == null ? 10 : Number(s.ticket_commission_pct),
 })
 const mapProfile = (p, email) => ({
   id: p.id, email: p.email || email, name: p.name, role: p.role, artistStatus: p.role === 'artist' ? 'approved' : 'none',
@@ -383,7 +392,7 @@ export function refresh() {
         await supabase.from('likes').upsert(g.map((id) => ({ user_id: session.user.id, track_id: id })), { onConflict: 'user_id,track_id', ignoreDuplicates: true })
         setGuestLikes([])
       }
-      const [st, ar, re, tr, pu, pr, no, lk, lc, ap, an, po, rq, iv, pm, cc, ce, bo, ct, cd, cv, cp, cy, tl, ca] = await Promise.all([
+      const [st, ar, re, tr, pu, pr, no, lk, lc, ap, an, po, rq, iv, pm, cc, ce, bo, ct, cd, cv, cp, cy, tl, ca, ev, tt, tk, ep, ey, ts] = await Promise.all([
         supabase.from('settings').select('*').eq('id', 1).maybeSingle(),
         supabase.from('artists').select('*').order('created_at'),
         supabase.from('releases').select('*').order('created_at'),
@@ -409,6 +418,12 @@ export function refresh() {
         session ? supabase.from('contest_payouts').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
         supabase.rpc('contest_tally'),
         session ? supabase.from('contest_applications').select('*').order('created_at', { ascending: false }).limit(2000) : Promise.resolve({ data: [] }),
+        supabase.from('events').select('*').order('starts_at'),
+        supabase.from('ticket_types').select('*').order('position').order('created_at'),
+        session ? supabase.from('tickets').select('*').neq('status', 'failed').order('created_at', { ascending: false }).limit(5000) : Promise.resolve({ data: [] }),
+        session ? supabase.from('event_private').select('*') : Promise.resolve({ data: [] }),
+        session ? supabase.from('event_payouts').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
+        supabase.rpc('ticket_sold'),
       ])
       if (tr.error && ar.error && re.error) throw new Error('Hors connexion')
       const next = emptyDb()
@@ -432,6 +447,12 @@ export function refresh() {
       next.contestPrivate = Object.fromEntries((cp.data || []).map((r) => [r.contest_id, { payoutMethod: r.payout_method, payoutNumber: r.payout_number, commissionPct: r.commission_pct == null ? null : Number(r.commission_pct) }]))
       next.contestPayouts = (cy.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, amount: r.amount, method: r.method, note: r.note, at: ms(r.created_at) }))
       next.applications = (ca.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, name: r.name, bio: r.bio || '', phone: r.phone, email: r.email || '', photoPath: r.photo_path || '', status: r.status, at: ms(r.created_at) }))
+      next.events = (ev.data || []).map(mapEvent)
+      next.ticketTypes = (tt.data || []).map((r) => ({ id: r.id, eventId: r.event_id, name: r.name, price: r.price, quantity: r.quantity, position: r.position || 0 }))
+      next.tickets = (tk.data || []).map((r) => ({ id: r.id, eventId: r.event_id, typeId: r.type_id, buyerId: r.buyer_id, code: r.code, price: r.price, commissionPct: Number(r.commission_pct), method: r.method, status: r.status, usedAt: r.used_at ? ms(r.used_at) : 0, at: ms(r.created_at) }))
+      next.eventPrivate = Object.fromEntries((ep.data || []).map((r) => [r.event_id, { payoutMethod: r.payout_method, payoutNumber: r.payout_number, commissionPct: r.commission_pct == null ? null : Number(r.commission_pct) }]))
+      next.eventPayouts = (ey.data || []).map((r) => ({ id: r.id, eventId: r.event_id, amount: r.amount, method: r.method, note: r.note, at: ms(r.created_at) }))
+      next.sold = Object.fromEntries((ts.data || []).map((r) => [r.type_id, Number(r.sold)]))
       next.tally = Object.fromEntries((tl.data || []).map((r) => [r.candidate_id, Number(r.votes)]))
       next.invites = Object.fromEntries((iv.data || []).map((r) => [r.artist_id, r.email]))
       next.likes = (lk.data || []).map((r) => ({ userId: session.user.id, trackId: r.track_id }))
@@ -586,7 +607,7 @@ async function remoteCreateRelease(admin, { artistId, title, kind, albumPrice, c
   return rel.id
 }
 async function remoteUpdateSettings(patch) {
-  const m = { commissionPct: 'commission_pct', promoCommissionPct: 'promo_commission_pct', promoMonths: 'promo_months', minPrice: 'min_price', purchasesEnabled: 'purchases_enabled', demoPayments: 'demo_payments', contestsEnabled: 'contests_enabled', voteCommissionPct: 'vote_commission_pct' }
+  const m = { commissionPct: 'commission_pct', promoCommissionPct: 'promo_commission_pct', promoMonths: 'promo_months', minPrice: 'min_price', purchasesEnabled: 'purchases_enabled', demoPayments: 'demo_payments', contestsEnabled: 'contests_enabled', voteCommissionPct: 'vote_commission_pct', ticketsEnabled: 'tickets_enabled', ticketCommissionPct: 'ticket_commission_pct' }
   const row = {}
   Object.entries(patch).forEach(([k, v]) => { if (m[k]) row[m[k]] = v })
   must(await supabase.from('settings').update(row).eq('id', 1).select())
@@ -759,6 +780,10 @@ export function personalAlerts(d, user) {
   }
   if (user.role === 'admin') (d.contests || []).filter((c) => c.status === 'pending')
     .forEach((c) => out.push({ id: 'val-' + c.id, title: 'Concours à valider', body: c.title, url: '/admin', at: c.createdAt }))
+  if (user.role === 'admin') (d.events || []).filter((e) => e.status === 'pending')
+    .forEach((e) => out.push({ id: 'evval-' + e.id, title: 'Événement à valider', body: e.title, url: '/admin', at: e.createdAt }))
+  for (const e of (d.events || []).filter((x) => x.ownerId === user.id && x.status === 'rejected'))
+    out.push({ id: 'evrej-' + e.id, title: 'Événement refusé', body: `${e.title}${e.rejectReason ? ' : ' + e.rejectReason : ''}`, url: '/organisateur/evenements', at: e.createdAt })
   return out.sort((a, b) => b.at - a.at)
 }
 export function useUnread() {
@@ -1424,4 +1449,216 @@ export async function reviewApplication(user, id, accept) {
   a.status = accept ? 'accepted' : 'rejected'
   if (accept) db.candidates.push({ id: uid('cd-'), contestId: a.contestId, name: a.name, bio: a.bio, photoPath: a.photoPath, position: contestCandidates(db, a.contestId).length })
   save()
+}
+
+
+/* ---------- Billetterie ---------- */
+export const MIN_TICKET_PRICE = 500
+export const MAX_TICKETS_PER_ORDER = 10
+export const ticketsOn = (d) => d.settings.ticketsEnabled !== false
+export const EVENT_STATUS = { draft: 'Brouillon', pending: 'En attente de validation', live: 'Billets en vente', closed: 'Terminé', rejected: 'Refusé' }
+const mapEvent = (r) => ({ id: r.id, ownerId: r.owner_id, title: r.title, description: r.description || '', venue: r.venue || '', city: r.city || '', coverPath: r.cover_path || '', start: ms(r.starts_at), end: ms(r.ends_at), status: r.status, rejectReason: r.reject_reason || '', createdAt: ms(r.created_at) })
+export const eventState = (e, at = Date.now()) => (e.status === 'live' && at >= e.end ? 'closed' : e.status)
+export const publicEvents = (d) => (d.events || []).filter((e) => e.status === 'live' || e.status === 'closed').sort((a, b) => (eventState(a) === 'closed') - (eventState(b) === 'closed') || a.start - b.start)
+export const myEvents = (d, user) => (user ? (d.events || []).filter((e) => e.ownerId === user.id) : [])
+export const eventTypes = (d, id) => (d.ticketTypes || []).filter((t) => t.eventId === id).sort((a, b) => a.position - b.position || a.price - b.price)
+/** Billets vendus (ou en cours de paiement) pour un type. */
+export const typeSold = (d, typeId) => (REMOTE ? d.sold?.[typeId] || 0 : (d.tickets || []).filter((t) => t.typeId === typeId && (t.status === 'valid' || t.status === 'used')).length)
+export const typeLeft = (d, t) => Math.max(0, t.quantity - typeSold(d, t.id))
+export const ticketsOpen = (e, at = Date.now()) => e.status === 'live' && at < e.end
+export const eventCommission = (d, id) => d.eventPrivate?.[id]?.commissionPct ?? d.settings.ticketCommissionPct
+export const myTickets = (d, user) => (user ? (d.tickets || []).filter((t) => t.buyerId === user.id && (t.status === 'valid' || t.status === 'used')).sort((a, b) => b.at - a.at) : [])
+export const eventTickets = (d, id) => (d.tickets || []).filter((t) => t.eventId === id && (t.status === 'valid' || t.status === 'used'))
+export function eventMoney(d, id) {
+  const v = eventTickets(d, id)
+  const gross = v.reduce((t, x) => t + x.price, 0)
+  const net = Math.round(v.reduce((t, x) => t + x.price * (1 - x.commissionPct / 100), 0))
+  const paid = (d.eventPayouts || []).filter((x) => x.eventId === id).reduce((t, x) => t + x.amount, 0)
+  return { sold: v.length, entered: v.filter((x) => x.status === 'used').length, gross, net, commission: gross - net, paid, due: Math.max(0, net - paid) }
+}
+async function uploadEventImage(file, id) {
+  const blob = await resizeImage(file)
+  if (!REMOTE) return fileToDataUrl(blob)
+  const path = `event-${id}-${Date.now()}.jpg`
+  const up = await supabase.storage.from('covers').upload(path, blob, { contentType: 'image/jpeg', upsert: true })
+  if (up.error) throw new Error('Image non envoyée : ' + frError(up.error.message))
+  return path
+}
+function checkEventForm(f) {
+  const title = (f.title || '').trim()
+  if (title.length < 3) throw new Error('Donne un titre à l’événement (3 caractères minimum).')
+  const start = new Date(f.startsAt).getTime(), end = new Date(f.endsAt).getTime()
+  if (!Number.isFinite(start) || !Number.isFinite(end)) throw new Error('Indique le début et la fin de l’événement.')
+  if (end <= start) throw new Error('La fin doit être après le début.')
+  if (!(f.venue || '').trim()) throw new Error('Indique le lieu de l’événement.')
+  return { title, start, end }
+}
+const ownEvent = (user, id) => {
+  const e = db.events.find((x) => x.id === id)
+  if (!e || !user || (e.ownerId !== user.id && user.role !== 'admin')) throw new Error('Événement introuvable.')
+  return e
+}
+export async function createEvent(user, f) {
+  if (!user) throw new Error('Connecte-toi pour créer un événement.')
+  if (!ticketsOn(db)) throw new Error('La billetterie n’est pas ouverte pour le moment.')
+  const { title, start, end } = checkEventForm(f)
+  const id = REMOTE ? crypto.randomUUID() : uid('ev-')
+  const cover = f.cover ? await uploadEventImage(f.cover, id) : ''
+  const row = { id, owner_id: user.id, title, description: (f.description || '').trim(), venue: f.venue.trim(), city: (f.city || '').trim(), cover_path: cover || null, starts_at: new Date(start).toISOString(), ends_at: new Date(end).toISOString(), status: 'draft' }
+  const priv = { event_id: id, payout_method: f.payoutMethod || 'momo', payout_number: (f.payoutNumber || '').trim() }
+  if (REMOTE) { must(await supabase.from('events').insert(row).select()); must(await supabase.from('event_private').insert(priv).select()); await refresh(); return id }
+  db.events.unshift(mapEvent({ ...row, created_at: new Date().toISOString(), reject_reason: '' }))
+  db.eventPrivate[id] = { payoutMethod: priv.payout_method, payoutNumber: priv.payout_number, commissionPct: null }
+  save(); return id
+}
+export async function updateEvent(user, id, f) {
+  const e = ownEvent(user, id)
+  if (!['draft', 'rejected', 'pending'].includes(e.status) && user.role !== 'admin') throw new Error('Un événement validé ne peut plus être modifié : écris à l’équipe VibeStore.')
+  const { title, start, end } = checkEventForm(f)
+  const row = { title, description: (f.description || '').trim(), venue: f.venue.trim(), city: (f.city || '').trim(), starts_at: new Date(start).toISOString(), ends_at: new Date(end).toISOString() }
+  if (f.cover) row.cover_path = await uploadEventImage(f.cover, id)
+  const priv = { payout_method: f.payoutMethod || 'momo', payout_number: (f.payoutNumber || '').trim() }
+  if (REMOTE) {
+    must(await supabase.from('events').update(row).eq('id', id).select())
+    must(await supabase.from('event_private').upsert({ event_id: id, ...priv }).select())
+    return refresh()
+  }
+  Object.assign(e, { title, description: row.description, venue: row.venue, city: row.city, start, end }, row.cover_path ? { coverPath: row.cover_path } : {})
+  db.eventPrivate[id] = { ...(db.eventPrivate[id] || { commissionPct: null }), payoutMethod: priv.payout_method, payoutNumber: priv.payout_number }
+  save()
+}
+async function setEventStatus(id, status, extra = {}) {
+  if (REMOTE) { must(await supabase.from('events').update({ status, ...extra }).eq('id', id).select()); return refresh() }
+  const e = db.events.find((x) => x.id === id); if (!e) return
+  e.status = status; if ('reject_reason' in extra) e.rejectReason = extra.reject_reason
+  save()
+}
+export async function submitEvent(user, id) {
+  const e = ownEvent(user, id)
+  if (!eventTypes(db, id).length) throw new Error('Ajoute au moins un type de billet avant d’envoyer l’événement pour validation.')
+  if (e.end <= Date.now()) throw new Error('La fin de l’événement est déjà passée : modifie la date.')
+  if (!(db.eventPrivate[id]?.payoutNumber || '').trim()) throw new Error('Indique le numéro sur lequel tu veux recevoir tes revenus.')
+  return setEventStatus(id, 'pending', { reject_reason: '' })
+}
+export async function withdrawEvent(user, id) { ownEvent(user, id); return setEventStatus(id, 'draft') }
+export async function deleteEvent(user, id) {
+  const e = ownEvent(user, id)
+  if (user.role !== 'admin' && !['draft', 'rejected'].includes(e.status)) throw new Error('Un événement validé ne peut pas être supprimé.')
+  if (REMOTE) { must(await supabase.from('events').delete().eq('id', id).select()); return refresh() }
+  db.events = db.events.filter((x) => x.id !== id); db.ticketTypes = db.ticketTypes.filter((x) => x.eventId !== id)
+  db.tickets = db.tickets.filter((x) => x.eventId !== id); db.eventPayouts = db.eventPayouts.filter((x) => x.eventId !== id); delete db.eventPrivate[id]
+  save()
+}
+export const eventEditable = (e, user) => e.status === 'draft' || e.status === 'rejected' || (user && user.role === 'admin')
+export async function saveTicketType(user, eventId, f) {
+  const e = ownEvent(user, eventId)
+  if (!eventEditable(e, user)) throw new Error('L’événement est en cours de validation ou en vente : les billets ne peuvent plus changer.')
+  const name = (f.name || '').trim()
+  if (name.length < 2) throw new Error('Donne un nom au billet (ex. Standard, VIP).')
+  const price = Math.round(Number(f.price)), quantity = Math.round(Number(f.quantity))
+  if (!(price >= MIN_TICKET_PRICE)) throw new Error(`Le prix d’un billet est de ${MIN_TICKET_PRICE} FCFA minimum.`)
+  if (!(quantity >= 1 && quantity <= 100000)) throw new Error('Indique le nombre de billets disponibles.')
+  const id = f.id || (REMOTE ? crypto.randomUUID() : uid('tt-'))
+  if (REMOTE) {
+    if (f.id) must(await supabase.from('ticket_types').update({ name, price, quantity }).eq('id', id).select())
+    else must(await supabase.from('ticket_types').insert({ id, event_id: eventId, name, price, quantity, position: eventTypes(db, eventId).length }).select())
+    return refresh()
+  }
+  const ex = db.ticketTypes.find((x) => x.id === id)
+  if (ex) Object.assign(ex, { name, price, quantity }); else db.ticketTypes.push({ id, eventId, name, price, quantity, position: eventTypes(db, eventId).length })
+  save()
+}
+export async function deleteTicketType(user, id) {
+  const t = db.ticketTypes.find((x) => x.id === id); if (!t) return
+  const e = ownEvent(user, t.eventId)
+  if (!eventEditable(e, user)) throw new Error('Les billets ne peuvent plus changer.')
+  if (REMOTE) { must(await supabase.from('ticket_types').delete().eq('id', id).select()); return refresh() }
+  db.ticketTypes = db.ticketTypes.filter((x) => x.id !== id); save()
+}
+/* Équipe VibeStore */
+export async function approveEvent(admin, id) { requireAdmin(admin); return setEventStatus(id, 'live', { reject_reason: '' }) }
+export async function rejectEvent(admin, id, reason) {
+  requireAdmin(admin)
+  const r = (reason || '').trim()
+  if (r.length < 3) throw new Error('Explique en une phrase pourquoi l’événement est refusé.')
+  return setEventStatus(id, 'rejected', { reject_reason: r })
+}
+export async function closeEvent(admin, id) { requireAdmin(admin); return setEventStatus(id, 'closed') }
+export async function setEventCommission(admin, id, pct) {
+  requireAdmin(admin)
+  const v = pct === '' || pct == null ? null : Number(pct)
+  if (v != null && !(v >= 0 && v <= 60)) throw new Error('Commission : de 0 à 60 %.')
+  if (REMOTE) { must(await supabase.from('event_private').update({ commission_pct: v }).eq('event_id', id).select()); return refresh() }
+  db.eventPrivate[id] = { ...(db.eventPrivate[id] || {}), commissionPct: v }; save()
+}
+export async function recordEventPayout(admin, id, { amount, method, note }) {
+  requireAdmin(admin)
+  const a = Math.round(Number(amount))
+  if (!(a > 0)) throw new Error('Indique le montant versé.')
+  const m = eventMoney(db, id)
+  if (a > m.due) throw new Error(`Le reste dû à l’organisateur est de ${fcfa(m.due)} : tu ne peux pas verser plus.`)
+  if (REMOTE) { must(await supabase.from('event_payouts').insert({ event_id: id, amount: a, method: method || 'momo', note: (note || '').trim() }).select()); return refresh() }
+  db.eventPayouts.unshift({ id: uid('ey-'), eventId: id, amount: a, method: method || 'momo', note: (note || '').trim(), at: Date.now() }); save()
+}
+/* Achat */
+function ticketChecks(user, typeId, qty) {
+  if (!user) throw new Error('Connecte-toi pour acheter un billet.')
+  const n = Math.round(Number(qty))
+  if (!(n >= 1 && n <= MAX_TICKETS_PER_ORDER)) throw new Error(`Choisis entre 1 et ${MAX_TICKETS_PER_ORDER} billets.`)
+  const t = db.ticketTypes.find((x) => x.id === typeId)
+  const e = t && db.events.find((x) => x.id === t.eventId)
+  if (!e) throw new Error('Billet introuvable.')
+  if (!ticketsOn(db)) throw new Error('La billetterie n’est pas ouverte pour le moment.')
+  if (!ticketsOpen(e)) throw new Error('La vente de billets n’est pas ouverte pour cet événement.')
+  const left = typeLeft(db, t)
+  if (left <= 0) throw new Error('Ce billet est épuisé.')
+  if (n > left) throw new Error(`Il ne reste que ${left} billet(s) de ce type.`)
+  return { n, t, e }
+}
+export const livePaymentsTickets = livePayments
+/** Achat simulé (démonstration). */
+export async function buyTickets(user, typeId, qty, method) {
+  const { n, t, e } = ticketChecks(user, typeId, qty)
+  if (REMOTE) { must(await supabase.rpc('simulate_ticket_order', { p_type: typeId, p_qty: n, p_method: method || 'demo' })); return refresh() }
+  for (let i = 0; i < n; i++) db.tickets.unshift({ id: uid('tk-'), eventId: e.id, typeId, buyerId: user.id, code: (uid('') + uid('')).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12), price: t.price, commissionPct: eventCommission(db, e.id), method: method || 'demo', status: 'valid', usedAt: 0, at: Date.now() })
+  save()
+}
+/** Achat avec paiement Mobile Money réel. */
+export async function payTickets(user, typeId, qty, methodId, phone, onStatus = () => {}) {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) throw new Error('Connecte-toi pour acheter un billet.')
+  const H = { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }
+  let r
+  try { r = await fetch('/api/ticket-pay', { method: 'POST', headers: H, body: JSON.stringify({ type: typeId, qty, method: methodId, phone }) }) } catch { throw new Error('Connexion impossible. Vérifie ton réseau.') }
+  const raw = await r.text().catch(() => '')
+  let j = {}
+  try { j = JSON.parse(raw) } catch {}
+  if (!r.ok) throw new Error(j.error || `Le paiement n’a pas pu démarrer (erreur ${r.status}).`)
+  onStatus('pending', j.total)
+  let status = j.status
+  for (let i = 0; i < 60 && status === 'pending'; i++) {
+    await new Promise((res) => setTimeout(res, 3000))
+    try { const s = await fetch(`/api/pay-status?ref=${encodeURIComponent(j.ref)}`, { headers: H }); if (s.ok) status = (await s.json()).status } catch { /* on réessaie */ }
+  }
+  if (status === 'paid') { await refresh(); return true }
+  if (status === 'failed') throw new Error('Paiement refusé ou annulé. Aucun montant n’a été débité.')
+  throw new Error('Pas de validation reçue. Si ton compte a été débité, écris-nous : tes billets seront vérifiés.')
+}
+/** Contrôle à l'entrée : renvoie { result: 'ok' | 'used' | 'invalid' | 'other_event', type, usedAt }. */
+export async function checkinTicket(user, eventId, code) {
+  ownEvent(user, eventId)
+  const c = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
+  if (c.length < 6) return { result: 'invalid' }
+  if (REMOTE) {
+    const r = must(await supabase.rpc('checkin_ticket', { p_event: eventId, p_code: c }))
+    await refresh()
+    return { result: r.result, type: r.type, usedAt: r.used_at ? ms(r.used_at) : 0 }
+  }
+  const t = db.tickets.find((x) => x.code === c && (x.status === 'valid' || x.status === 'used'))
+  if (!t) return { result: 'invalid' }
+  if (t.eventId !== eventId) return { result: 'other_event' }
+  const type = (db.ticketTypes.find((x) => x.id === t.typeId) || {}).name
+  if (t.status === 'used') return { result: 'used', type, usedAt: t.usedAt }
+  t.status = 'used'; t.usedAt = Date.now(); save()
+  return { result: 'ok', type }
 }

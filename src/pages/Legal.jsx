@@ -73,19 +73,28 @@ export function Terms() {
         <li>Toute fraude (comptes multiples, achats de votes automatisés, paiements frauduleux) peut conduire à l’annulation des votes concernés et à la suspension du compte.</li>
       </ul>
 
-      <h2>8. Comportements interdits</h2>
+      <h2>8. Billetterie</h2>
+      <ul>
+        <li>{SITE.name} met à disposition une plateforme de vente de billets. Chaque événement est créé et organisé par son organisateur, seul responsable de son contenu, de sa tenue, de la sécurité, des autorisations nécessaires et de l’accueil du public. {SITE.name} n’est pas l’organisateur de l’événement.</li>
+        <li>Un événement est vérifié par l’équipe {SITE.name} avant l’ouverture des ventes, qui peut le refuser, le suspendre ou le clôturer s’il paraît contraire à la loi ou à ces conditions.</li>
+        <li>Un compte est nécessaire pour acheter un billet : le billet et son QR code sont rangés dans « Mes billets ». Le QR code est personnel et ne vaut que pour une seule entrée : le premier passage est validé, un billet copié ou partagé ne passera plus. Ne le diffuse pas.</li>
+        <li>Un billet payé n’est ni remboursable ni échangeable, sauf annulation de l’événement par l’organisateur (le remboursement relève alors de l’organisateur) ou erreur de {SITE.name}.</li>
+        <li>{SITE.name} perçoit une commission sur chaque billet (affichée dans l’espace de l’organisateur) ; le solde est reversé à l’organisateur par l’équipe {SITE.name}, sur le moyen de paiement qu’il a indiqué, après vérification.</li>
+      </ul>
+
+      <h2>9. Comportements interdits</h2>
       <p>Il est interdit de contourner les protections du service, d’automatiser les achats ou les écoutes, de publier ou de diffuser un contenu illicite, haineux ou portant atteinte aux droits d’autrui, de tenter d’accéder aux comptes d’autres personnes ou de perturber le fonctionnement du site.</p>
 
-      <h2>9. Disponibilité et responsabilité</h2>
+      <h2>10. Disponibilité et responsabilité</h2>
       <p>Nous faisons au mieux pour que le service soit disponible en continu, sans pouvoir le garantir (maintenance, panne du réseau mobile ou d’un prestataire). {SITE.name} n’est pas responsable des dommages indirects, ni des interruptions dues à des événements extérieurs. Rien dans ces conditions n’exclut une responsabilité qui ne peut l’être selon la loi.</p>
 
-      <h2>10. Données personnelles</h2>
+      <h2>11. Données personnelles</h2>
       <p>Le traitement de tes données est décrit dans notre <Link to="/confidentialite">politique de confidentialité</Link>.</p>
 
-      <h2>11. Modification des conditions</h2>
+      <h2>12. Modification des conditions</h2>
       <p>Nous pouvons faire évoluer ces conditions. La date de version ci-dessus indique la dernière mise à jour ; en cas de changement important, nous te le signalerons dans l’application.</p>
 
-      <h2>12. Droit applicable</h2>
+      <h2>13. Droit applicable</h2>
       <p>Ces conditions sont régies par le droit camerounais. En cas de litige, nous cherchons d’abord une solution amiable ; à défaut, les tribunaux compétents de Yaoundé sont saisis.</p>
     </LegalShell>
   )
@@ -105,6 +114,7 @@ export function Privacy() {
         <li><b>Usage</b> : titres aimés, favoris, nombre d’écoutes, notifications lues.</li>
         <li><b>Artistes</b> : profil public, informations de contrat et de reversement (méthode et numéro de paiement), visibles par l’équipe VibeStore seulement.</li>
         <li><b>Concours</b> : on peut voter sans compte. Un vote enregistre le candidat, le nombre de votes, le montant, la date et, pour les paiements Mobile Money, le numéro utilisé (contrôle anti-fraude, visible par l’équipe VibeStore seulement). Si tu es connecté, le vote est lié à ton compte. Les votes ne sont jamais publics : seuls les totaux par candidat sont affichés. Lorsque tu t’inscris comme candidat, ton nom, ta présentation, ton numéro de téléphone et ton éventuelle photo sont transmis à l’organisateur du concours pour étudier ta candidature ; seuls le nom, la présentation et la photo sont publiés si elle est acceptée. Les organisateurs de concours fournissent leurs informations de reversement, visibles par l’équipe VibeStore seulement.</li>
+        <li><b>Billets</b> : l’achat exige un compte. Nous gardons l’événement, le type et le nombre de billets, le montant, la date et le code unique de chaque billet (le QR code), ainsi que la date de son contrôle à l’entrée. L’organisateur voit le nombre de billets vendus et entrés, pas l’identité des acheteurs.</li>
         <li><b>Notifications</b> : si tu les actives, un identifiant technique de ton appareil pour t’envoyer les alertes.</li>
         <li><b>Appareil</b> : sur ton téléphone, le panier, les favoris et, si tu le demandes, tes sons enregistrés pour l’écoute hors ligne.</li>
       </ul>

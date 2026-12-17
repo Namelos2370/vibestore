@@ -7,10 +7,10 @@ export default async function handler(req, res) {
   const user = await userFromToken(req) // peut être absent : on peut voter sans compte
   const ref = String((req.query && req.query.ref) || '')
   if (!/^[0-9a-f-]{36}$/i.test(ref)) return res.status(400).json({ error: 'Référence invalide.' })
-  const one = (table) => fetch(`${SB_URL}/rest/v1/${table}?provider_ref=eq.${ref}&user_id=${user ? 'eq.' + user.id : 'is.null'}&select=status`, { headers: serviceHeaders(e.service) }).then((r) => r.json()).then((x) => (Array.isArray(x) ? x : [])).catch(() => [])
-  // une référence est soit un achat de musique, soit un lot de votes
+  const one = (table, col = 'user_id') => fetch(`${SB_URL}/rest/v1/${table}?provider_ref=eq.${ref}&${col}=${user ? 'eq.' + user.id : 'is.null'}&select=status`, { headers: serviceHeaders(e.service) }).then((r) => r.json()).then((x) => (Array.isArray(x) ? x : [])).catch(() => [])
+  // une référence est soit un achat de musique, soit un lot de votes, soit une commande de billets
   // sans compte, seuls les votes sans compte sont consultables (la référence est un identifiant aléatoire)
-  const get = async () => [...(user ? await one('purchases') : []), ...(await one('contest_votes'))]
+  const get = async () => [...(user ? await one('purchases') : []), ...(user ? await one('tickets', 'buyer_id') : []), ...(await one('contest_votes'))]
   let rows = await get()
   if (!rows.length) return res.status(404).json({ error: 'Commande introuvable.' })
   if (rows.some((r) => r.status === 'pending')) {
