@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
 import { PasswordInput } from '../components/ui'
 import { openCookieSettings } from '../components/CookieBanner'
@@ -46,7 +46,9 @@ function MyAccount({ user, nav }) {
   const [name, setName] = useState(user.name || '')
   const [city, setCity] = useState(user.city || '')
   const [pw, setPw] = useState('')
-  const [view, setView] = useState('home')
+  const [sp, setSp] = useSearchParams()
+  const view = TITLES[sp.get('v')] ? sp.get('v') : 'home'
+  const setView = (k) => setSp(k === 'home' ? {} : { v: k })
   const [msg, setMsg] = useState({})
   const [push, setPush] = useState(pushSupport())
   const say = (k, ok, text) => setMsg((m) => ({ ...m, [k]: { ok, text } }))

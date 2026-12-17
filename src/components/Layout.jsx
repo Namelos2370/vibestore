@@ -8,6 +8,7 @@ import { PoweredBy } from './BlueEnergy'
 import { Icon, Verified } from './Icon'
 import { openCookieSettings } from './CookieBanner'
 import { useTheme, THEMES } from '../lib/theme'
+import { SITE } from '../lib/site'
 
 export function ThemeSwitch() {
   const [pref, setPref] = useTheme()
@@ -18,6 +19,73 @@ export function ThemeSwitch() {
   )
 }
 
+
+/** Menu latéral (les 3 traits) : navigation, compte, aide. */
+function Drawer({ open, onClose }) {
+  const user = useUser()
+  const db = useDb()
+  const nav = useNavigate()
+  const { pathname } = useLocation()
+  useEffect(() => { onClose() }, [pathname])
+  useEffect(() => {
+    if (!open) return
+    const k = (e) => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', k)
+    const prev = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => { document.removeEventListener('keydown', k); document.body.style.overflow = prev }
+  }, [open])
+  if (!open) return null
+  const go = (to) => { onClose(); nav(to) }
+  const Row = ({ to, children }) => <button type="button" className="drow" onClick={() => go(to)}>{children}</button>
+  return (
+    <div className="drawer-wrap">
+      <button type="button" className="drawer-bg" aria-label="Fermer le menu" onClick={onClose} />
+      <aside className="drawer" role="dialog" aria-modal="true" aria-label="Menu">
+        <div className="dhead">
+          {user ? (
+            <div className="dwho"><span className="avatar sm" aria-hidden="true">{(user.name || '?').trim().charAt(0).toUpperCase()}</span><span><b>{user.name}</b><small>{user.email}</small></span></div>
+          ) : (
+            <button type="button" className="btn buy" onClick={() => go('/compte')}>Connexion / Inscription</button>
+          )}
+          <button type="button" className="dclose" aria-label="Fermer" onClick={onClose}>
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+          </button>
+        </div>
+
+        <p className="dtitle">Navigation</p>
+        <Row to="/">Accueil</Row>
+        <Row to="/explorer">Musique</Row>
+        {contestsOn(db) && <Row to="/concours">Concours</Row>}
+        <Row to="/billets">Billets</Row>
+
+        {user && (
+          <>
+            <p className="dtitle">Mon compte</p>
+            <Row to="/compte?v=info">Mes informations</Row>
+            <Row to="/compte?v=secu">Sécurité</Row>
+            <Row to="/bibliotheque">Ma musique</Row>
+            <Row to="/notifications">Notifications</Row>
+            {contestsOn(db) && <Row to="/organisateur">Mes concours</Row>}
+            {user.role === 'artist' && <Row to="/studio">Mon studio</Row>}
+            {user.role === 'admin' && <Row to="/admin">Administration</Row>}
+          </>
+        )}
+
+        <p className="dtitle">Apparence</p>
+        <div className="dtheme"><ThemeSwitch /></div>
+
+        <p className="dtitle">Aide et informations</p>
+        <Row to="/confidentialite">Confidentialité</Row>
+        <Row to="/conditions">Conditions d’utilisation</Row>
+        <button type="button" className="drow" onClick={() => { onClose(); openCookieSettings() }}>Réglages des cookies</button>
+        <a className="drow" href={`mailto:${SITE.contactEmail}?subject=${encodeURIComponent('Aide VibeStore')}`}>Contacter l’équipe</a>
+
+        {user && <button type="button" className="drow out" onClick={() => { onClose(); signOut(); nav('/') }}>Se déconnecter</button>}
+      </aside>
+    </div>
+  )
+}
 
 /** Clip en publicité : proposé après quelques morceaux (jamais pendant l'écoute), avec « Passer » et achat du clip. */
 function ClipAd() {
@@ -103,6 +171,7 @@ export default function Layout() {
   const { cart } = useApp()
   const nav = useNavigate()
   const unread = useUnread()
+  const [menu, setMenu] = useState(false)
   const { pathname } = useLocation()
   const musicActive = ['/explorer', '/decouvrir', '/sessions', '/bibliotheque', '/sortie', '/artiste'].some((p) => pathname.startsWith(p))
 
@@ -133,9 +202,13 @@ export default function Layout() {
             ) : (
               <NavLink to="/compte" className="signin">Connexion</NavLink>
             )}
+            <button type="button" className="burger" aria-label="Ouvrir le menu" aria-expanded={menu} onClick={() => setMenu(true)}>
+              <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
+            </button>
           </nav>
         </div>
       </header>
+      <Drawer open={menu} onClose={() => setMenu(false)} />
       <main className="wrap page"><Outlet /></main>
       <footer className="wrap foot">
         <span>© ETS VibeStore · Yaoundé, Cameroun</span>
