@@ -53,7 +53,7 @@ function VotePanel({ c, cand, onClose }) {
           {err && <p className="err" role="alert">{err}</p>}
           {info && <p className="ok" role="status">{info}</p>}
           <button className="btn buy wide" type="button" disabled={busy || !methods.length || !n} onClick={pay}>{busy ? 'Validation en cours…' : `Payer ${fcfa(total)}`}</button>
-          <p className="muted small">{livePayments(db) ? 'Pas besoin de compte pour voter. Paiement sécurisé par Mobile Money ; les votes payés ne sont pas remboursables.' : 'Démonstration : le paiement est simulé, rien n’est débité.'}</p>
+          {!livePayments(db) && <p className=\"muted small\">'Démonstration : le paiement est simulé, rien n’est débité.'</p>}
         </>
       )}
     </section>

@@ -52,7 +52,7 @@ function BuyPanel({ e, t, onClose }) {
           {err && <p className="err" role="alert">{err}</p>}
           {info && <p className="ok" role="status">{info}</p>}
           <button className="btn buy wide" type="button" disabled={busy || !methods.length || !n} onClick={pay}>{busy ? 'Validation en cours…' : `Payer ${fcfa(n * t.price)}`}</button>
-          <p className="muted small">{livePayments(db) ? 'Paiement sécurisé par Mobile Money. Les billets ne sont ni remboursables ni échangeables par VibeStore. En cas d’annulation, seul l’organisateur peut rembourser.' : 'Démonstration : le paiement est simulé, rien n’est débité.'}</p>
+          {!livePayments(db) && <p className=\"muted small\">'Démonstration : le paiement est simulé, rien n’est débité.'</p>}
         </>
       )}
       <button className="btn ghost small" type="button" onClick={onClose}>Fermer</button>
