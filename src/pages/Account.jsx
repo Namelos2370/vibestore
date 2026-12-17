@@ -28,6 +28,14 @@ function useGuard() {
 }
 
 
+const MENU = [
+  ['info', 'Mes informations', 'Nom, ville, e-mail'],
+  ['secu', 'Sécurité', 'Mot de passe'],
+  ['look', 'Apparence', 'Clair, sombre ou automatique'],
+  ['notif', 'Notifications', 'Alertes sur cet appareil'],
+  ['help', 'Confidentialité et aide', 'Cookies, conditions, suppression du compte'],
+]
+const TITLES = Object.fromEntries(MENU.map((m) => [m[0], m[1]]))
 const ROLE = { admin: 'Administrateur', artist: 'Artiste', listener: 'Auditeur' }
 
 function Section({ title, children }) { return <section className="panel acct"><h2>{title}</h2>{children}</section> }
@@ -38,6 +46,7 @@ function MyAccount({ user, nav }) {
   const [name, setName] = useState(user.name || '')
   const [city, setCity] = useState(user.city || '')
   const [pw, setPw] = useState('')
+  const [view, setView] = useState('home')
   const [msg, setMsg] = useState({})
   const [push, setPush] = useState(pushSupport())
   const say = (k, ok, text) => setMsg((m) => ({ ...m, [k]: { ok, text } }))
@@ -48,71 +57,92 @@ function MyAccount({ user, nav }) {
   const mail = (subject) => `mailto:${SITE.contactEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`Compte : ${user.email}\n\n`)}`
   return (
     <>
-      <h1 className="h1">Mon compte</h1>
-      <section className="panel acct profilehead">
-        <span className="avatar" aria-hidden="true">{(user.name || '?').trim().charAt(0).toUpperCase()}</span>
-        <div><b>{user.name}</b><br /><span className="muted">{user.email}</span><br /><span className="cstate live">{ROLE[user.role] || 'Auditeur'}</span></div>
-      </section>
-      {user.role === 'listener' && <p className="muted small">Essai gratuit des aperçus de 30 s : <b>{trialDaysLeft(user)} jour(s) restant(s)</b></p>}
+      <h1 className="h1">{view === 'home' ? 'Mon compte' : TITLES[view]}</h1>
+      {view !== 'home' && <button className="btn ghost small backbtn" type="button" onClick={() => setView('home')}>← Mon compte</button>}
 
-      <Section title="Accès rapide">
-        <div className="row wrap">
-          <Link className="btn buy" to="/explorer">Écouter de la musique</Link>
-          <Link className="btn ghost" to="/bibliotheque">Ma musique</Link>
-          <Link className="btn ghost" to="/organisateur">{act.contests > 0 ? 'Mes concours' : 'Organiser un concours'}</Link>
-          {user.role === 'artist' && <Link className="btn ghost" to="/studio">Mon studio</Link>}
-          {user.role === 'admin' && <Link className="btn ghost" to="/admin">Administration</Link>}
-        </div>
-      </Section>
+      {view === 'home' && (
+        <>
+          <section className="panel acct profilehead">
+            <span className="avatar" aria-hidden="true">{(user.name || '?').trim().charAt(0).toUpperCase()}</span>
+            <div><b>{user.name}</b><br /><span className="muted">{user.email}</span><br /><span className="cstate live">{ROLE[user.role] || 'Auditeur'}</span></div>
+          </section>
+          {user.role === 'listener' && <p className="muted small">Essai gratuit des aperçus de 30 s : <b>{trialDaysLeft(user)} jour(s) restant(s)</b></p>}
 
-      <Section title="Mon activité">
-        <div className="stats">
-          <div className="stat"><span>Achats</span><b>{act.buys}</b></div>
-          <div className="stat"><span>Dépensé en musique</span><b>{fcfa(act.spent)}</b></div>
-          <div className="stat"><span>Favoris</span><b>{act.liked}</b></div>
-          <div className="stat"><span>Votes donnés</span><b>{act.votes}</b></div>
-          {act.contests > 0 && <div className="stat"><span>Concours organisés</span><b>{act.contests}</b></div>}
-        </div>
-        <p className="muted small"><Link to="/bibliotheque">Voir l’historique de mes achats</Link></p>
-      </Section>
+          <div className="stats">
+            <div className="stat"><span>Achats</span><b>{act.buys}</b></div>
+            <div className="stat"><span>Dépensé</span><b>{fcfa(act.spent)}</b></div>
+            <div className="stat"><span>Favoris</span><b>{act.liked}</b></div>
+            <div className="stat"><span>Votes donnés</span><b>{act.votes}</b></div>
+            {act.contests > 0 && <div className="stat"><span>Concours</span><b>{act.contests}</b></div>}
+          </div>
 
-      <Section title="Mes informations">
-        <form onSubmit={saveProfile}>
-          <label className="field"><span>Nom</span><input id="pname" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></label>
-          <label className="field"><span>Ville</span><input id="pcity" value={city} onChange={(e) => setCity(e.target.value)} autoComplete="address-level2" placeholder="Ex. Yaoundé" /></label>
-          <label className="field"><span>Adresse e-mail</span><input value={user.email} readOnly aria-readonly="true" /></label>
-          <Msg k="p" />
-          <button className="btn buy" type="submit">Enregistrer</button>
-        </form>
-      </Section>
+          <div className="row wrap" style={{ margin: '14px 0' }}>
+            <Link className="btn buy" to="/explorer">Écouter de la musique</Link>
+            <Link className="btn ghost" to="/bibliotheque">Ma musique</Link>
+            <Link className="btn ghost" to="/organisateur">{act.contests > 0 ? 'Mes concours' : 'Organiser un concours'}</Link>
+            {user.role === 'artist' && <Link className="btn ghost" to="/studio">Mon studio</Link>}
+            {user.role === 'admin' && <Link className="btn ghost" to="/admin">Administration</Link>}
+          </div>
 
-      <Section title="Sécurité">
-        <form onSubmit={savePw}>
-          <label className="field"><span>Nouveau mot de passe (8 caractères minimum)</span><PasswordInput id="mypw" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></label>
-          <Msg k="w" />
-          <button className="btn ghost" type="submit" disabled={!pw}>Changer mon mot de passe</button>
-        </form>
-      </Section>
+          <nav className="menulist" aria-label="Réglages du compte">
+            {MENU.map(([k, label, hint]) => (
+              <button key={k} type="button" className="menurow" onClick={() => setView(k)}>
+                <span><b>{label}</b><small>{hint}</small></span>
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+              </button>
+            ))}
+          </nav>
+        </>
+      )}
 
-      <Section title="Paramètres">
-        <h3>Apparence</h3>
-        <p className="muted small">Auto suit le réglage de ton téléphone (clair le jour, sombre la nuit selon ses réglages).</p>
-        <ThemeSwitch />
-        <h3>Notifications</h3>
-        {push === 'granted' ? <p className="ok">Activées sur cet appareil.</p> : push === 'denied' ? <p className="muted small">Bloquées : autorise-les dans les réglages de ton navigateur.</p> : <button className="btn ghost" type="button" onClick={notif}>Activer les notifications</button>}
-        <Msg k="n" />
-        <p className="muted small"><Link to="/notifications">Voir mes notifications</Link></p>
-      </Section>
+      {view === 'info' && (
+        <section className="panel acct">
+          <form onSubmit={saveProfile}>
+            <label className="field"><span>Nom</span><input id="pname" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></label>
+            <label className="field"><span>Ville</span><input id="pcity" value={city} onChange={(e) => setCity(e.target.value)} autoComplete="address-level2" placeholder="Ex. Yaoundé" /></label>
+            <label className="field"><span>Adresse e-mail</span><input value={user.email} readOnly aria-readonly="true" /></label>
+            <Msg k="p" />
+            <button className="btn buy" type="submit">Enregistrer</button>
+          </form>
+        </section>
+      )}
 
-      <Section title="Confidentialité et aide">
-        <div className="row wrap">
-          <button className="btn ghost small" type="button" onClick={openCookieSettings}>Réglages des cookies</button>
-          <Link className="btn ghost small" to="/confidentialite">Confidentialité</Link>
-          <Link className="btn ghost small" to="/conditions">Conditions</Link>
-          <a className="btn ghost small" href={mail('Aide VibeStore')}>Contacter l’équipe</a>
-        </div>
-        <p className="muted small">Pour supprimer ton compte et tes données, <a href={mail('Suppression de mon compte VibeStore')}>envoie-nous la demande</a> depuis cette adresse e-mail.</p>
-      </Section>
+      {view === 'secu' && (
+        <section className="panel acct">
+          <form onSubmit={savePw}>
+            <label className="field"><span>Nouveau mot de passe (8 caractères minimum)</span><PasswordInput id="mypw" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></label>
+            <Msg k="w" />
+            <button className="btn ghost" type="submit" disabled={!pw}>Changer mon mot de passe</button>
+          </form>
+        </section>
+      )}
+
+      {view === 'look' && (
+        <section className="panel acct">
+          <p className="muted small">Auto suit le réglage de ton téléphone (clair le jour, sombre la nuit selon ses réglages).</p>
+          <ThemeSwitch />
+        </section>
+      )}
+
+      {view === 'notif' && (
+        <section className="panel acct">
+          {push === 'granted' ? <p className="ok">Activées sur cet appareil.</p> : push === 'denied' ? <p className="muted small">Bloquées : autorise-les dans les réglages de ton navigateur.</p> : <button className="btn ghost" type="button" onClick={notif}>Activer les notifications</button>}
+          <Msg k="n" />
+          <p className="muted small"><Link to="/notifications">Voir mes notifications</Link></p>
+        </section>
+      )}
+
+      {view === 'help' && (
+        <section className="panel acct">
+          <div className="row wrap">
+            <button className="btn ghost small" type="button" onClick={openCookieSettings}>Réglages des cookies</button>
+            <Link className="btn ghost small" to="/confidentialite">Confidentialité</Link>
+            <Link className="btn ghost small" to="/conditions">Conditions</Link>
+            <a className="btn ghost small" href={mail('Aide VibeStore')}>Contacter l’équipe</a>
+          </div>
+          <p className="muted small">Pour supprimer ton compte et tes données, <a href={mail('Suppression de mon compte VibeStore')}>envoie-nous la demande</a> depuis cette adresse e-mail.</p>
+        </section>
+      )}
 
       <button className="btn ghost" type="button" onClick={() => { signOut(); nav('/') }}>Se déconnecter</button>
     </>
