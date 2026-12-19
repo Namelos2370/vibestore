@@ -5,14 +5,14 @@
 // Facultatives : VAPID_PUBLIC_KEY, VAPID_SUBJECT, SUPABASE_URL, SUPABASE_ANON_KEY
 import webpush from 'web-push'
 
-const SB_URL = process.env.SUPABASE_URL || 'https://vijpixbrxmnslkaiumxm.supabase.co'
+const SB_URL = String(process.env.SUPABASE_URL || '').trim().replace(/[\s./]+$/, '') || 'https://vijpixbrxmnslkaiumxm.supabase.co'
 const SB_ANON = process.env.SUPABASE_ANON_KEY || 'sb_publishable_W_jvIbb_vRZxd44hZw3h9w_EolmVPJm'
 const VAPID_PUBLIC = process.env.VAPID_PUBLIC_KEY || 'BCmCrRonL3_YMbMa3KGQkahICOR1TuUMzGfTJYT498zgydEOznPfYMqWg0amsoqOn1S3msfLPM8rufxzCSWIMgQ'
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST seulement' })
   const priv = process.env.VAPID_PRIVATE_KEY
-  const service = process.env.SUPABASE_SERVICE_ROLE_KEY
+  const service = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim()
   if (!priv || !service) return res.status(503).json({ error: 'Notifications push non configurées sur le serveur.' })
 
   // 1) Seul un admin connecté peut déclencher un envoi.

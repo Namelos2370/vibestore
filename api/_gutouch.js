@@ -6,8 +6,10 @@ import crypto from 'node:crypto'
 import https from 'node:https'
 import http from 'node:http'
 
-export const SB_URL = process.env.SUPABASE_URL || 'https://vijpixbrxmnslkaiumxm.supabase.co'
-export const SB_ANON = process.env.SUPABASE_ANON_KEY || 'sb_publishable_W_jvIbb_vRZxd44hZw3h9w_EolmVPJm'
+// Valeurs Vercel nettoyées : un espace, un retour à la ligne, un « / » ou un « . » collé en fin de saisie casserait toutes les requêtes.
+const tidy = (v) => String(v || '').trim().replace(/^["']|["']$/g, '').trim()
+export const SB_URL = tidy(process.env.SUPABASE_URL).replace(/[\s./]+$/, '') || 'https://vijpixbrxmnslkaiumxm.supabase.co'
+export const SB_ANON = tidy(process.env.SUPABASE_ANON_KEY) || 'sb_publishable_W_jvIbb_vRZxd44hZw3h9w_EolmVPJm'
 const GT = 'https://apidist.gutouch.net/apidist/sec'
 
 export const SERVICE_CODES = { momo: 'PAIEMENTMARCHAND_MTN_CM', om: 'CM_PAIEMENTMARCHAND_OM_TP' }
@@ -17,7 +19,7 @@ const pick = (a, b) => process.env[a] || process.env[b]
 export const env = () => ({
   agence: pick('GT_AGENCE', 'INTOUCH_AGENCE'), login: pick('GT_LOGIN_AGENT', 'INTOUCH_LOGIN_API'), password: pick('GT_PASSWORD_AGENT', 'INTOUCH_PASSWORD_API'),
   partner: pick('GT_PARTNER_ID', 'INTOUCH_PARTNER_ID'), authUser: pick('GT_AUTH_USER', 'INTOUCH_AUTH_USER'), authPass: pick('GT_AUTH_PASS', 'INTOUCH_AUTH_PASS'),
-  service: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  service: tidy(process.env.SUPABASE_SERVICE_ROLE_KEY),
 })
 export const configured = (e = env()) => !!(e.agence && e.login && e.password && e.partner && e.authUser && e.authPass && e.service)
 
