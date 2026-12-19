@@ -1861,3 +1861,9 @@ create policy "notifications: lecture publique" on public.notifications for sele
   or public.is_admin()
   or created_at >= coalesce((select p.created_at from public.profiles p where p.id = auth.uid()), '-infinity'::timestamptz)
 );
+
+
+-- v1.22 : commission de 10 % sur les votes et sur les billets (modifiable dans l'admin, ou par concours / événement).
+alter table public.settings alter column vote_commission_pct set default 10;
+alter table public.settings alter column ticket_commission_pct set default 10;
+update public.settings set vote_commission_pct = 10, ticket_commission_pct = 10 where id = 1;

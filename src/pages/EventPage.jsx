@@ -1,16 +1,27 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
 import { useDb, useUser, ticketsOn, eventState, eventTypes, typeLeft, ticketsOpen, livePayments, buyTickets, payTickets, MAX_TICKETS_PER_ORDER, fcfa } from '../lib/store'
 import { Empty } from '../components/ui'
 import { Pic, evStateLabel, fmtDay, fmtDate, evPlace } from '../components/contest'
 
-function BuyPanel({ e, t, onClose }) {
+const n2 = (v) => new Intl.NumberFormat('fr-FR').format(v)
+
+/** Compte à rebours jusqu'à l'événement. */
+function Countdown({ at }) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(t) }, [])
+  const ms = at - now
+  if (ms <= 0) return <span className="evcount live">En cours</span>
+  const d = Math.floor(ms / 864e5), h = Math.floor((ms % 864e5) / 36e5), m = Math.floor((ms % 36e5) / 6e4)
+  return <span className="evcount">{d > 0 ? `Dans ${d} j ${h} h` : h > 0 ? `Dans ${h} h ${m} min` : `Dans ${m} min`}</span>
+}
+
+/** Fenêtre de paiement qui monte du bas de l'écran ; le billet apparaît dès que c'est payé. */
+function PaySheet({ e, t, n, onClose }) {
   const db = useDb()
   const user = useUser()
   const methods = db.settings.paymentMethods.filter((m) => m.enabled)
-  const left = typeLeft(db, t)
-  const [qty, setQty] = useState(1)
   const [method, setMethod] = useState('')
   const [phone, setPhone] = useState('')
   const [busy, setBusy] = useState(false)
@@ -19,11 +30,8 @@ function BuyPanel({ e, t, onClose }) {
   const [done, setDone] = useState(false)
   const chosen = method || methods[0]?.id || ''
   const needsPhone = chosen === 'momo' || chosen === 'om'
-  const n = Math.max(0, Math.round(Number(qty)) || 0)
-  const max = Math.min(MAX_TICKETS_PER_ORDER, left)
   async function pay() {
     setErr('')
-    if (!(n >= 1 && n <= max)) { setErr(max <= 1 ? 'Il ne reste qu’un billet de ce type : choisis 1.' : `Choisis entre 1 et ${max} billets.`); return }
     if (livePayments(db) && needsPhone && !/^(\+?237)?\s?6\d{8}$/.test(phone.replace(/\s/g, ''))) { setErr('Entre un numéro camerounais valide, par exemple 6 70 00 00 00.'); return }
     setBusy(true)
     try {
@@ -32,31 +40,33 @@ function BuyPanel({ e, t, onClose }) {
       setDone(true); setInfo('')
     } catch (x) { setErr(x.message); setInfo('') } finally { setBusy(false) }
   }
-  if (done) return (
-    <section className="panel votepanel">
-      <p className="ok" role="status">Merci ! {n} billet{n > 1 ? 's' : ''} « {t.name} » acheté{n > 1 ? 's' : ''}. Ton QR code est prêt.</p>
-      <Link className="btn buy" to="/mes-billets">Voir mes billets</Link>
-    </section>
-  )
   return (
-    <section className="panel votepanel" aria-label={`Acheter ${t.name}`}>
-      <h2>{t.name} · {fcfa(t.price)}</h2>
-      {!user ? <><p className="muted">Connecte-toi pour acheter : tes billets (avec leur QR code) sont rangés dans ton compte.</p><Link className="btn buy" to="/compte">Connexion / Inscription</Link></> : (
-        <>
-          <label className="field"><span>Nombre de billets (max {max})</span><input id="tqty" type="number" inputMode="numeric" min="1" max={max} value={qty} onChange={(x) => setQty(x.target.value)} /></label>
-          <div className="total"><span>Total à payer</span><b>{fcfa(n * t.price)}</b></div>
-          <div className="radios" role="radiogroup" aria-label="Moyen de paiement">
-            {methods.map((m) => <label key={m.id} className={'radio' + (chosen === m.id ? ' on' : '')}><input type="radio" name="tpay" checked={chosen === m.id} onChange={() => setMethod(m.id)} />{m.label}</label>)}
+    <div className="sheetback" role="presentation" onClick={(ev) => { if (ev.target === ev.currentTarget && !busy) onClose() }}>
+      <section className="paysheet" role="dialog" aria-modal="true" aria-label={`Acheter ${t.name}`}>
+        {done ? (
+          <div className="tkdone">
+            <div className="tkcheck" aria-hidden="true"><svg viewBox="0 0 52 52" width="64" height="64"><circle cx="26" cy="26" r="24" fill="none" stroke="currentColor" strokeWidth="3" /><path d="M15 27l8 8 15-17" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" /></svg></div>
+            <h2>C’est payé !</h2>
+            <p className="ok" role="status">{n} billet{n > 1 ? 's' : ''} « {t.name} » pour {e.title}. Ton QR code est prêt.</p>
+            <Link className="btn buy wide" to="/mes-billets">Voir mes billets</Link>
+            <button className="btn ghost small" type="button" onClick={onClose}>Fermer</button>
           </div>
-          {livePayments(db) && needsPhone && <label className="field"><span>Numéro Mobile Money</span><input id="tphone" inputMode="tel" value={phone} onChange={(x) => setPhone(x.target.value)} placeholder="6 70 00 00 00" /></label>}
-          {err && <p className="err" role="alert">{err}</p>}
-          {info && <p className="ok" role="status">{info}</p>}
-          <button className="btn buy wide" type="button" disabled={busy || !methods.length || !n} onClick={pay}>{busy ? 'Validation en cours…' : `Payer ${fcfa(n * t.price)}`}</button>
-          {!livePayments(db) && <p className="muted small">Démonstration : le paiement est simulé, rien n’est débité.</p>}
-        </>
-      )}
-      <button className="btn ghost small" type="button" onClick={onClose}>Fermer</button>
-    </section>
+        ) : (
+          <>
+            <header className="sheethead"><h2>Paiement</h2><button className="btn ghost small" type="button" onClick={onClose} disabled={busy}>Fermer</button></header>
+            <div className="tkrecap"><div><b>{n} × {t.name}</b><span className="muted small">{e.title}</span></div><b>{fcfa(n * t.price)}</b></div>
+            <div className="radios" role="radiogroup" aria-label="Moyen de paiement">
+              {methods.map((m) => <label key={m.id} className={'radio' + (chosen === m.id ? ' on' : '')}><input type="radio" name="tpay" checked={chosen === m.id} onChange={() => setMethod(m.id)} />{m.label}</label>)}
+            </div>
+            {livePayments(db) && needsPhone && <label className="field"><span>Numéro Mobile Money</span><input id="tphone" inputMode="tel" value={phone} onChange={(x) => setPhone(x.target.value)} placeholder="6 70 00 00 00" /></label>}
+            {err && <p className="err" role="alert">{err}</p>}
+            {info && <p className="ok" role="status">{info}</p>}
+            <button className="btn buy wide" type="button" disabled={busy || !methods.length} onClick={pay}>{busy ? 'Validation en cours…' : `Payer ${fcfa(n * t.price)}`}</button>
+            {!livePayments(db) && <p className="muted small">Démonstration : le paiement est simulé, rien n’est débité.</p>}
+          </>
+        )}
+      </section>
+    </div>
   )
 }
 
@@ -66,13 +76,21 @@ export default function EventPage() {
   const e = db.events.find((x) => x.id === id)
   usePageMeta({ title: e ? e.title : 'Événement', description: e ? (e.description || `Billets pour ${e.title}.`).slice(0, 150) : 'Événement', noindex: !e })
   const [pick, setPick] = useState(null)
+  const [qty, setQty] = useState(1)
+  const [paying, setPaying] = useState(false)
+  const user = useUser()
+  const barRef = useRef(null)
   const [copied, setCopied] = useState(false)
   if (!ticketsOn(db)) return <Empty>La billetterie ouvre bientôt.</Empty>
   if (!e) return <Empty>Événement introuvable. <Link to="/billets">Voir les événements</Link></Empty>
   const st = eventState(e)
   const types = eventTypes(db, e.id)
   const open = ticketsOpen(e)
-  const t = types.find((x) => x.id === pick)
+  const auto = types.length === 1 && open ? types[0].id : null
+  const t = types.find((x) => x.id === (pick || auto))
+  const choose = (id) => { setPick(id); setQty(1) }
+  const left = t ? typeLeft(db, t) : 0
+  const max = t ? Math.min(MAX_TICKETS_PER_ORDER, left) : 1
   const url = typeof location !== 'undefined' ? `${location.origin}/billets/${e.id}` : ''
   async function share() {
     try { if (navigator.share) await navigator.share({ title: e.title, url }); else { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000) } } catch { /* annulé */ }
@@ -84,28 +102,48 @@ export default function EventPage() {
       <span className={'cstate ' + st}>{evStateLabel(st)}</span>
       <h1 className="h1">{e.title}</h1>
       {e.status !== 'live' && e.status !== 'closed' && <p className="err">Cet événement n’est pas public : {evStateLabel(e.status).toLowerCase()}.</p>}
-      <p className="muted">{fmtDay(e.start)}{e.end > e.start ? ` · fin prévue ${fmtDate(e.end)}` : ''}<br />{evPlace(e)}</p>
+      <p className="muted">{open && <Countdown at={e.start} />} {fmtDay(e.start)}{e.end > e.start ? ` · fin prévue ${fmtDate(e.end)}` : ''}<br />{evPlace(e)}</p>
       {e.description && <p className="pre">{e.description}</p>}
       <div className="row wrap"><button className="btn ghost small" type="button" onClick={share}>{copied ? 'Lien copié' : 'Partager cet événement'}</button></div>
 
-      {t && open && <BuyPanel key={t.id} e={e} t={t} onClose={() => setPick(null)} />}
-
       <h2>Billets</h2>
       {types.length === 0 ? <Empty>Aucun billet disponible.</Empty> : (
-        <ul className="clist">
+        <ul className="tkgrid" role="radiogroup" aria-label="Type de billet">
           {types.map((x) => {
-            const left = typeLeft(db, x)
+            const l = typeLeft(db, x)
+            const sold = Math.max(0, x.quantity - l)
+            const pct = x.quantity ? Math.min(100, Math.round((sold / x.quantity) * 100)) : 0
+            const on = t && t.id === x.id
             return (
-              <li key={x.id} className="citem">
-                <div className="cinfo"><b>{x.name}</b><span className="muted small">{left > 0 ? (left <= 10 ? `Plus que ${left} billet(s)` : 'Disponible') : 'Épuisé'}</span></div>
-                <b>{fcfa(x.price)}</b>
-                <button className="btn buy small" type="button" disabled={!open || left <= 0} onClick={() => setPick(x.id)}>{left <= 0 ? 'Épuisé' : 'Acheter'}</button>
+              <li key={x.id}>
+                <button type="button" role="radio" aria-checked={on} className={'tkcard' + (on ? ' on' : '') + (l <= 0 ? ' out' : '')} disabled={!open || l <= 0} onClick={() => choose(x.id)}>
+                  <span className="tkname">{x.name}</span>
+                  <span className="tkprice">{fcfa(x.price)}</span>
+                  <span className="tkbar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
+                  <span className={'tkleft' + (l > 0 && l <= 10 ? ' hot' : '')}>{l <= 0 ? 'Épuisé' : l <= 10 ? `Plus que ${l} !` : pct >= 50 ? `${pct} % vendus` : 'Disponible'}</span>
+                </button>
               </li>
             )
           })}
         </ul>
       )}
       {!open && <p className="muted small">La vente de billets est terminée pour cet événement.</p>}
+
+      {open && t && <div aria-hidden="true" style={{ height: 90 }} />}
+      {open && t && (
+        <div className="tkbar2" ref={barRef} role="region" aria-label="Ton billet">
+          <div className="tkqty" role="group" aria-label="Nombre de billets">
+            <button type="button" aria-label="Un billet de moins" disabled={qty <= 1} onClick={() => setQty((q) => Math.max(1, q - 1))}>−</button>
+            <output aria-live="polite">{qty}</output>
+            <button type="button" aria-label="Un billet de plus" disabled={qty >= max} onClick={() => setQty((q) => Math.min(max, q + 1))}>+</button>
+          </div>
+          <div className="tktotal"><span className="muted small">{t.name}{qty >= max && max < MAX_TICKETS_PER_ORDER ? ' · dernier(s) billets' : ''}</span><b key={qty * t.price}>{fcfa(qty * t.price)}</b></div>
+          {user
+            ? <button className="btn buy" type="button" onClick={() => setPaying(true)}>Acheter</button>
+            : <Link className="btn buy" to="/compte">Se connecter</Link>}
+        </div>
+      )}
+      {paying && t && <PaySheet e={e} t={t} n={qty} onClose={() => setPaying(false)} />}
     </>
   )
 }

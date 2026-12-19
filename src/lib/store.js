@@ -38,7 +38,7 @@ function seed() {
       promoCommissionPct: 15,
       promoMonths: 6,
       contestsEnabled: true,
-      voteCommissionPct: 15,
+      voteCommissionPct: 10,
       ticketsEnabled: true,
       ticketCommissionPct: 10,
       payoutHoldHours: 0,
@@ -58,7 +58,7 @@ function emptyDb() {
   return {
     users: [], artists: [], albums: [], tracks: [], purchases: [], notifications: [], likes: [], likeCounts: {}, members: [], priv: {}, notes: {}, invites: {}, payouts: [], requests: [], promos: [], clipCampaigns: [], clipEarnings: [], boosts: [], contests: [], candidates: [], contestVotes: [], contestPrivate: {}, contestPayouts: [], tally: {}, applications: [], events: [], ticketTypes: [], tickets: [], eventPrivate: {}, eventPayouts: [], sold: {}, withdrawals: [], wallet: null,
     settings: {
-      commissionPct: 20, promoCommissionPct: 15, promoMonths: 6, contestsEnabled: true, voteCommissionPct: 15, ticketsEnabled: true, ticketCommissionPct: 10, payoutHoldHours: 0, minWithdrawal: 500, launchAt: Date.now(), minPrice: MIN_PRICE,
+      commissionPct: 20, promoCommissionPct: 15, promoMonths: 6, contestsEnabled: true, voteCommissionPct: 10, ticketsEnabled: true, ticketCommissionPct: 10, payoutHoldHours: 0, minWithdrawal: 500, launchAt: Date.now(), minPrice: MIN_PRICE,
       paymentMethods: [
         { id: 'momo', label: 'MTN Mobile Money', enabled: true },
         { id: 'om', label: 'Orange Money', enabled: true },
@@ -106,7 +106,7 @@ if (!db.sold) db.sold = {}
 if (!db.withdrawals) db.withdrawals = []
 if (db.settings && db.settings.payoutHoldHours === undefined) { db.settings.payoutHoldHours = 0; db.settings.minWithdrawal = 500 }
 if (db.settings && db.settings.ticketsEnabled === undefined) { db.settings.ticketsEnabled = true; db.settings.ticketCommissionPct = 10 }
-if (db.settings && db.settings.contestsEnabled === undefined) { db.settings.contestsEnabled = true; db.settings.voteCommissionPct = 15 }
+if (db.settings && db.settings.contestsEnabled === undefined) { db.settings.contestsEnabled = true; db.settings.voteCommissionPct = 10 }
 let me = null // utilisateur connecté (mode Supabase)
 let version = 0
 const listeners = new Set()
@@ -400,7 +400,7 @@ const mapPurchase = (p) => ({ id: p.id, userId: p.user_id, itemType: p.item_type
 const mapSettings = (s) => ({
   commissionPct: Number(s.commission_pct), promoCommissionPct: Number(s.promo_commission_pct), promoMonths: s.promo_months,
   launchAt: ms(s.launch_at), minPrice: s.min_price, paymentMethods: s.payment_methods, purchasesEnabled: s.purchases_enabled !== false, demoPayments: s.demo_payments !== false,
-  contestsEnabled: s.contests_enabled !== false, voteCommissionPct: s.vote_commission_pct == null ? 15 : Number(s.vote_commission_pct), ticketsEnabled: s.tickets_enabled !== false, ticketCommissionPct: s.ticket_commission_pct == null ? 10 : Number(s.ticket_commission_pct), payoutHoldHours: s.payout_hold_hours == null ? 0 : Number(s.payout_hold_hours), minWithdrawal: s.min_withdrawal == null ? 500 : Number(s.min_withdrawal),
+  contestsEnabled: s.contests_enabled !== false, voteCommissionPct: s.vote_commission_pct == null ? 10 : Number(s.vote_commission_pct), ticketsEnabled: s.tickets_enabled !== false, ticketCommissionPct: s.ticket_commission_pct == null ? 10 : Number(s.ticket_commission_pct), payoutHoldHours: s.payout_hold_hours == null ? 0 : Number(s.payout_hold_hours), minWithdrawal: s.min_withdrawal == null ? 500 : Number(s.min_withdrawal),
 })
 const mapProfile = (p, email) => ({
   id: p.id, email: p.email || email, name: p.name, role: p.role, artistStatus: p.role === 'artist' ? 'approved' : 'none',

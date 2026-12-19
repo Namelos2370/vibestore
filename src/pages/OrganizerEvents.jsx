@@ -189,7 +189,7 @@ export default function OrganizerEvents() {
   return (
     <>
       <h1 className="h1">Mes événements</h1>
-      <p className="muted">Création gratuite. Commission de {db.settings.ticketCommissionPct} % sur chaque billet. Ton événement est vérifié par l’équipe VibeStore avant l’ouverture des ventes.</p>
+      <p className="muted">Création gratuite. Commission de {db.settings.ticketCommissionPct} % sur chaque billet.</p>
       {creating ? <Editor onDone={(id) => { setCreating(false); setSel(id) }} /> : e ? (
         <>
           <button className="btn ghost small" type="button" onClick={() => setSel(null)}>← Mes événements</button>

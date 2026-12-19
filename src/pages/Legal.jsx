@@ -67,7 +67,7 @@ export function Terms() {
       <h2>7. Concours et votes payants</h2>
       <ul>
         <li>{SITE.name} met à disposition une plateforme de vote en ligne. Chaque concours est créé, organisé et animé par son organisateur, qui en est seul responsable : règlement, choix et sincérité des candidats, désignation des gagnants, remise des prix, déclarations et autorisations nécessaires. {SITE.name} n’est ni l’organisateur ni le jury.</li>
-        <li>Un concours est vérifié par l’équipe {SITE.name} avant son ouverture, qui peut le refuser, le suspendre ou le clôturer s’il paraît contraire à la loi, aux bonnes mœurs ou à ces conditions.</li>
+        <li>Un concours est publié par son organisateur, sous sa responsabilité ; l’équipe {SITE.name} peut le suspendre ou le clôturer s’il paraît contraire à la loi, aux bonnes mœurs ou à ces conditions.</li>
         <li>Les votes sont payants, au prix fixé par l’organisateur et affiché avant paiement. Un vote payé est définitif et n’est jamais remboursé par {SITE.name}, qui ne connaît pas le détail de ce que chaque votant a payé. Si le concours est annulé, modifié ou contesté, l’organisateur en est seul responsable vis-à-vis des votants. Seuls les votes dont le paiement est confirmé sont comptés. La commission de {SITE.name} n’est en aucun cas remboursable.</li>
         <li>{SITE.name} perçoit une commission sur chaque vote (affichée dans l’espace de l’organisateur) ; le solde est reversé à l’organisateur par l’équipe {SITE.name}, sur le moyen de paiement qu’il a indiqué, après vérification.</li>
         <li>Toute fraude (comptes multiples, achats de votes automatisés, paiements frauduleux) peut conduire à l’annulation des votes concernés et à la suspension du compte.</li>
@@ -76,7 +76,7 @@ export function Terms() {
       <h2>8. Billetterie</h2>
       <ul>
         <li>{SITE.name} met à disposition une plateforme de vente de billets. Chaque événement est créé et organisé par son organisateur, seul responsable de son contenu, de sa tenue, de la sécurité, des autorisations nécessaires et de l’accueil du public. {SITE.name} n’est pas l’organisateur de l’événement.</li>
-        <li>Un événement est vérifié par l’équipe {SITE.name} avant l’ouverture des ventes, qui peut le refuser, le suspendre ou le clôturer s’il paraît contraire à la loi ou à ces conditions.</li>
+        <li>Un événement est publié par son organisateur, sous sa responsabilité ; l’équipe {SITE.name} peut le suspendre ou le clôturer s’il paraît contraire à la loi ou à ces conditions.</li>
         <li>Un compte est nécessaire pour acheter un billet : le billet et son QR code sont rangés dans « Mes billets ». Le QR code est personnel et ne vaut que pour une seule entrée : le premier passage est validé, un billet copié ou partagé ne passera plus. Ne le diffuse pas.</li>
         <li>Un billet payé n’est ni remboursable ni échangeable par {SITE.name}, dans aucun cas. {SITE.name} ne connaît pas le détail de ce que chaque personne a payé et ne rembourse pas les billets. Si l’organisateur annule ou reporte son événement, c’est à lui seul de rembourser ou d’indemniser les acheteurs, directement. La commission de {SITE.name} n’est en aucun cas remboursable.</li>
         <li>{SITE.name} perçoit une commission sur chaque billet (affichée dans l’espace de l’organisateur) ; le solde est reversé à l’organisateur par l’équipe {SITE.name}, sur le moyen de paiement qu’il a indiqué, après vérification.</li>
