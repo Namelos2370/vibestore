@@ -1852,3 +1852,12 @@ begin
 end $$;
 revoke execute on function public.set_contest_phase(uuid, text) from public, anon;
 grant execute on function public.set_contest_phase(uuid, text) to authenticated;
+
+
+-- v1.21 : un inscrit ne voit pas les annonces publiées avant son inscription.
+drop policy if exists "notifications: lecture publique" on public.notifications;
+create policy "notifications: lecture publique" on public.notifications for select using (
+  auth.uid() is null
+  or public.is_admin()
+  or created_at >= coalesce((select p.created_at from public.profiles p where p.id = auth.uid()), '-infinity'::timestamptz)
+);

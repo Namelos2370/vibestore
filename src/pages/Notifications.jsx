@@ -1,7 +1,7 @@
 import { usePageMeta } from '../lib/seo'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useDb, useUser, markSeen, enablePush, pushSupport, personalAlerts } from '../lib/store'
+import { useDb, useUser, markSeen, markOpened, enablePush, pushSupport, visibleNotifications } from '../lib/store'
 import { Empty } from '../components/ui'
 
 const ago = (t) => {
@@ -17,12 +17,13 @@ export default function Notifications() {
   usePageMeta({ title: 'Notifications', description: 'Tes notifications VibeStore.', noindex: true })
   const db = useDb()
   const user = useUser()
-  const items = [...personalAlerts(db, user), ...db.notifications].sort((a, b) => b.at - a.at)
+  const items = visibleNotifications(db, user)
   const nav = useNavigate()
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
   const [state, setState] = useState(pushSupport())
-  useEffect(() => { const t = setTimeout(markSeen, 1500); return () => clearTimeout(t) }, [])
+  const idsKey = items.map((n) => n.id).join(',')
+  useEffect(() => { const t = setTimeout(() => { markOpened(items.map((n) => n.id)); markSeen() }, 1500); return () => clearTimeout(t) }, [idsKey]) // eslint-disable-line
   async function enable() {
     setErr(''); setMsg('')
     try { await enablePush(); setState('granted'); setMsg('Notifications activées sur cet appareil.') } catch (e) { setErr(e.message) }

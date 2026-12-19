@@ -858,6 +858,29 @@ if (REMOTE) supabase.auth.onAuthStateChange((event) => { if (event === 'PASSWORD
 const SEEN = 'vibestore.seen'
 const seenAt = () => { try { return Number(localStorage.getItem(SEEN)) || 0 } catch { return 0 } }
 let seen = seenAt()
+/* Une notification disparaît 24 h après avoir été ouverte ; on ne voit jamais celles d'avant son inscription. */
+const OPENED = 'vibestore.notif.opened', SINCE = 'vibestore.notif.since'
+const readJson = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d } catch { return d } }
+const sinceGuest = () => { let v = Number(localStorage.getItem(SINCE) || 0); if (!v) { v = Date.now(); try { localStorage.setItem(SINCE, String(v)) } catch { /* ignoré */ } } return v }
+const ACTIONABLE = /^(app-|wd-|val-|evval-)/
+export function visibleNotifications(d, user) {
+  let since = 0
+  try { since = user ? user.createdAt || 0 : sinceGuest() } catch { /* stockage indisponible */ }
+  const opened = readJson(OPENED, {})
+  const now = Date.now()
+  return [...personalAlerts(d, user), ...(d.notifications || [])]
+    .filter((n) => ACTIONABLE.test(String(n.id)) || n.at >= since)
+    .filter((n) => ACTIONABLE.test(String(n.id)) || !opened[n.id] || now - opened[n.id] < 864e5)
+    .sort((a, b) => b.at - a.at)
+}
+/** Note l'heure d'ouverture de chaque notification affichée (le délai de 24 h part de là). */
+export function markOpened(ids) {
+  const opened = readJson(OPENED, {})
+  const now = Date.now(); let changed = false
+  for (const id of ids) if (!opened[id]) { opened[id] = now; changed = true }
+  for (const k of Object.keys(opened)) if (now - opened[k] > 7 * 864e5) { delete opened[k]; changed = true }
+  if (changed) { try { localStorage.setItem(OPENED, JSON.stringify(opened)) } catch { /* ignoré */ } notify() }
+}
 function addNotification({ title, body, url }) {
   db.notifications.unshift({ id: uid('n-'), title, body: body || '', url: url || '/', at: Date.now() })
 }
@@ -890,7 +913,7 @@ export function personalAlerts(d, user) {
 export function useUnread() {
   useSyncExternalStore(subscribe, () => version)
   const a = useUser()
-  return db.notifications.filter((n) => n.at > seen).length + personalAlerts(db, a).filter((n) => n.at > seen).length
+  return visibleNotifications(db, a).filter((n) => n.at > seen).length
 }
 export function markSeen() {
   seen = Date.now()
