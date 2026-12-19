@@ -76,8 +76,8 @@ export function TrackRow({ t, showArtist = true }) {
   const on = track && track.id === t.id
   return (
     <li className={'track' + (on ? ' on' : '')}>
-      <button className="playbtn" type="button" onClick={() => play(t)} aria-label={(on && playing ? 'Pause ' : 'Écouter ') + t.title}>
-        <Icon name={on && playing ? 'pause' : 'play'} size={22} />
+      <button className={'playbtn logo' + (on && playing ? ' live' : '')} type="button" onClick={() => play(t)} aria-label={(on && playing ? 'Pause ' : 'Écouter ') + t.title}>
+        {on && playing ? <Icon name="pause" size={22} /> : <img src="/play-logo.png" alt="" width="46" height="46" draggable="false" />}
       </button>
       <div className="tmeta">
         <b>{t.title}{isClip(t) && <span className="badge clip" title="Titre disponible en clip vidéo">Clip</span>}</b>
