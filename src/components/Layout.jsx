@@ -160,6 +160,8 @@ function Player() {
   const nav = useNavigate()
   const total = track ? (mode === 'preview' ? PREVIEW_SECONDS : audioDuration()) : 0
   const pct = total ? Math.min(100, (pos / total) * 100) : 0
+  useEffect(() => { document.body.classList.toggle('hasplayer', !!track); return () => document.body.classList.remove('hasplayer') }, [track])
+  if (!track) return null
 
   return (
     <div className="player" role="region" aria-label="Lecteur">
