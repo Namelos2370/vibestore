@@ -654,3 +654,7 @@ main section,main .card{min-width:0;max-width:100%}
 .phases li.done{color:var(--good,#34D399)}
 .phases li.now{border-color:var(--violet);color:#fff;background:var(--violet)}
 .phases li.now span{background:#fff;color:var(--violet)}
+.candhead{display:flex;gap:16px;align-items:center;margin:12px 0}
+.candpic{width:120px;height:120px;border-radius:50%;object-fit:cover;flex:none}
+.candpic.ph{display:grid;place-items:center;font-size:2.4rem;background:var(--surface2)}
+.cinfo b a{color:inherit}

@@ -133,9 +133,9 @@ export default function ContestPage() {
         {order.map((x) => (
           <li key={x.id} className="citem">
             <span className="crank" aria-hidden="true">{show ? x.rank : ''}</span>
-            <Pic path={x.photoPath} name={x.name} />
+            <Link to={`/concours/${c.id}/candidat/${x.id}`} aria-label={`Voir la présentation de ${x.name}`}><Pic path={x.photoPath} name={x.name} /></Link>
             <div className="cinfo">
-              <b>{x.name}{(st === 'closed' || st === 'results') && x.rank === 1 && r.total > 0 ? ' · Gagnant' : ''}</b>
+              <b><Link to={`/concours/${c.id}/candidat/${x.id}`}>{x.name}</Link>{(st === 'closed' || st === 'results') && x.rank === 1 && r.total > 0 ? ' · Gagnant' : ''}</b>
               {x.bio && <span className="muted small">{x.bio}</span>}
               {show && <div className="bar" role="img" aria-label={`${x.votes} votes, ${x.pct} %`}><i style={{ width: `${x.pct}%` }} /></div>}
               {show && <span className="small">{x.votes.toLocaleString('fr-FR')} vote{x.votes > 1 ? 's' : ''} · {x.pct} %</span>}
@@ -170,6 +170,47 @@ export function ContestApply() {
       {registrationOpen(c)
         ? <ApplyPanel c={c} startOpen />
         : <p className="err" role="status">Les inscriptions sont fermées pour ce concours. <Link to={`/concours/${c.id}`}>Voir le concours</Link></p>}
+    </>
+  )
+}
+
+/** Page d'un candidat : sa présentation complète, puis le choix de voter ou de revenir au concours. */
+export function CandidatePage() {
+  const { id, cid } = useParams()
+  const db = useDb()
+  const user = useUser()
+  const c = db.contests.find((x) => x.id === id)
+  const [voting, setVoting] = useState(false)
+  const r = c ? contestResults(db, c) : { list: [], total: 0 }
+  const x = r.list.find((y) => y.id === cid)
+  usePageMeta({ title: x && c ? `${x.name} · ${c.title}` : 'Candidat', description: x ? (x.bio || `Vote pour ${x.name} au concours ${c.title}.`).slice(0, 150) : 'Candidat', noindex: !x })
+  if (!contestsOn(db)) return <Empty>Les concours ouvrent bientôt.</Empty>
+  if (!c || !x || (c.status !== 'live' && c.status !== 'closed')) return <Empty>Candidat introuvable. <Link to="/concours">Voir les concours</Link></Empty>
+  const st = contestState(c)
+  const show = rankingVisible(db, c, user)
+  const open = votingOpen(c)
+  const done = st === 'closed' || st === 'results'
+  return (
+    <>
+      <Link to={`/concours/${c.id}`} className="muted small">← Retour au concours {c.title}</Link>
+      <div className="candhead">
+        <Pic path={x.photoPath} name={x.name} className="candpic" />
+        <div>
+          <span className={'cstate ' + st}>{stateLabel(c, st)}</span>
+          <h1 className="h1">{x.name}</h1>
+          {done && x.rank === 1 && r.total > 0 && <p className="ok">Gagnant du concours</p>}
+          {show && <p className="muted">{x.votes.toLocaleString('fr-FR')} vote{x.votes > 1 ? 's' : ''} · {x.pct} % · {x.rank}{x.rank === 1 ? 'er' : 'e'} sur {r.list.length}</p>}
+        </div>
+      </div>
+      {x.bio ? <p className="pre">{x.bio}</p> : <p className="muted">Ce candidat n’a pas encore de présentation.</p>}
+      {open && !voting && (
+        <div className="row wrap">
+          <button className="btn buy" type="button" onClick={() => setVoting(true)}>Voter pour {x.name}</button>
+          <Link className="btn ghost" to={`/concours/${c.id}`}>Voir les autres candidats</Link>
+        </div>
+      )}
+      {open && voting && <VotePanel key={x.id} c={c} cand={x} onClose={() => setVoting(false)} />}
+      {!open && <p className="muted">{st === 'registration' ? 'Les votes ne sont pas encore ouverts.' : 'Les votes sont terminés.'} <Link to={`/concours/${c.id}`}>Retour au concours</Link></p>}
     </>
   )
 }

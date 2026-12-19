@@ -16,7 +16,7 @@ const Admin = lazy(() => import('./pages/Admin'))
 import Sessions from './pages/Sessions'
 import Tickets from './pages/Tickets'
 import Contests from './pages/Contests'
-import ContestPage, { ContestApply } from './pages/ContestPage'
+import ContestPage, { ContestApply, CandidatePage } from './pages/ContestPage'
 const Organizer = lazy(() => import('./pages/Organizer'))
 const OrganizerEvents = lazy(() => import('./pages/OrganizerEvents'))
 const EventPage = lazy(() => import('./pages/EventPage'))
@@ -48,6 +48,7 @@ export default function App() {
             <Route path="concours" element={<Contests />} />
             <Route path="concours/:id" element={<ContestPage />} />
             <Route path="concours/:id/inscription" element={<ContestApply />} />
+            <Route path="concours/:id/candidat/:cid" element={<CandidatePage />} />
             <Route path="organisateur" element={<Suspense fallback={<div className="empty">Chargement…</div>}><Organizer /></Suspense>} />
             <Route path="sessions" element={<Sessions />} />
             <Route path="sortie/:id" element={<Release />} />
