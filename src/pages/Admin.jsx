@@ -1,7 +1,7 @@
 import { usePageMeta } from '../lib/seo'
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
-import { isClip, purchaseMedia, useDb, useUser, createArtist, createRelease, makeClipPreview, lastPreviewWarning, updateArtist, updateRelease, updateTrack, deleteArtist, deleteRelease, deleteTrack, createPromo, setPromoActive, deletePromo, deleteNotification, updateSettings, togglePayment, currentCommission, fcfa, MIN_PRICE, openRequests, purchasesOn, livePayments } from '../lib/store'
+import { isClip, purchaseMedia, useDb, useUser, createArtist, setArtistVerified, createRelease, makeClipPreview, lastPreviewWarning, updateArtist, updateRelease, updateTrack, deleteArtist, deleteRelease, deleteTrack, createPromo, setPromoActive, deletePromo, deleteNotification, updateSettings, togglePayment, currentCommission, fcfa, MIN_PRICE, openRequests, purchasesOn, livePayments } from '../lib/store'
 import { Empty } from '../components/ui'
 import AdminContests from './AdminContests'
 import AdminEvents from './AdminEvents'
@@ -231,6 +231,7 @@ function CatalogManager({ admin, onSheet, mode = 'artists' }) {
                 <div className="row wrap mrow">
                   <div className="tmeta grow"><b>{a.name}{a.verified && <Verified />}{hidden(a) && <span className="badge"> {a.status === 'pending' ? 'Archivé' : 'Suspendu'}</span>}{a.status === 'pending' && !hidden(a) && <span className="badge"> Archivé</span>}</b><span>{a.genre || 'Genre non précisé'} · {nSounds(a.id)} son(s) · {nClips(a.id)} clip(s) · {a.account === 'active' ? 'Compte actif' : 'Invitation en attente'}</span></div>
                   <button className="btn small buy" type="button" onClick={() => onSheet(a.id)}>Fiche</button>
+                  {!media && <button className="btn small ghost" type="button" onClick={() => run(() => setArtistVerified(admin, a.id, !a.verified))}>{a.verified ? 'Retirer le badge' : 'Vérifier'}</button>}
                   {media && <button className="btn small ghost" type="button" onClick={() => setOpen({ ...open, [a.id]: !isOpen(a.id) })}>{isOpen(a.id) ? 'Replier' : 'Déplier'}</button>}
                   {!media && <button className="btn small ghost" type="button" onClick={() => setEdit({ kind: 'artist', id: a.id, f: { name: a.name, genre: a.genre, bio: a.bio } })}>Modifier</button>}
                   {!media && <button className="btn small ghost" type="button" onClick={() => run(() => updateArtist(admin, a.id, { name: a.name, genre: a.genre, bio: a.bio, status: st(a) }))}>{hidden(a) ? 'Réafficher' : 'Masquer'}</button>}

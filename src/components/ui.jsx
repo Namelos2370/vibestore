@@ -115,12 +115,30 @@ export const MediaSwitch = MusicTabs
 
 /** Carte d'un clip : affiche de la sortie, extrait de 30 s à l'écoute, achat. */
 export function ClipCard({ t }) {
-  const { track, playing, play, clipView } = useApp()
+  const { track, playing, play, toggle, clipView } = useApp()
   const feat = isFeatured(useDb(), t.id)
   const on = track && track.id === t.id
   // Aperçu vidéo : se lance tout seul (sans le son) dès que la carte est bien visible ; un appui ouvre le clip avec le son.
   const src = clipPreviewUrl(t)
   const vref = useRef(null)
+  const [sound, setSound] = useState(false)
+  // Un appui sur la vidéo active ou coupe le son, sans ouvrir de fenêtre. Un seul clip a le son à la fois.
+  const toggleSound = () => {
+    const v = vref.current
+    if (!v) return
+    const next = !sound
+    if (next) {
+      if (playing) toggle()
+      window.dispatchEvent(new CustomEvent('vs-clip-sound', { detail: t.id }))
+      v.muted = false; v.play().catch(() => { v.muted = true; setSound(false) })
+    } else v.muted = true
+    setSound(next)
+  }
+  useEffect(() => {
+    const off = (e) => { if (e.detail !== t.id && vref.current) { vref.current.muted = true; setSound(false) } }
+    window.addEventListener('vs-clip-sound', off)
+    return () => window.removeEventListener('vs-clip-sound', off)
+  }, [t.id])
   useEffect(() => {
     const v = vref.current
     if (!v || !src) return
@@ -131,10 +149,10 @@ export function ClipCard({ t }) {
   }, [src, clipView])
   return (
     <article className={'clipcard' + (on ? ' on' : '')}>
-      <button className={'clipart' + (src ? ' hasvid' : '')} type="button" onClick={() => play(t)} aria-label={(src ? 'Regarder le clip ' : on && playing ? 'Pause ' : 'Écouter l’extrait de ') + t.title}>
+      <button className={'clipart' + (src ? ' hasvid' : '')} type="button" onClick={() => (src ? toggleSound() : play(t))} aria-label={(src ? (sound ? 'Couper le son du clip ' : 'Activer le son du clip ') : on && playing ? 'Pause ' : 'Écouter l’extrait de ') + t.title}>
         <Cover album={t.album} />
         {src && <video ref={vref} className="clipvid" src={src} muted loop playsInline preload="metadata" poster={coverUrl(t.album?.coverPath) || undefined} />}
-        <span className="clipplay"><Icon name={on && playing ? 'pause' : 'play'} size={22} /></span>
+        <span className="clipplay"><Icon name={src ? (sound ? 'volume' : 'mute') : on && playing ? 'pause' : 'play'} size={src ? 20 : 22} /></span>
         <span className="cliptag">{feat ? 'À l’affiche · ' : 'Clip · '}{mmss(t.duration)}</span>
       </button>
       <div className="clipbody">

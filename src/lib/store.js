@@ -717,6 +717,12 @@ export async function updateArtist(admin, id, { name, genre, bio, status }) {
   if (REMOTE) { must(await supabase.from('artists').update(row).eq('id', id).select()); return refresh() }
   Object.assign(db.artists.find((a) => a.id === id), row); save()
 }
+/** Badge « artiste vérifié » : un geste depuis la liste des artistes. */
+export async function setArtistVerified(admin, id, verified) {
+  requireAdmin(admin)
+  if (REMOTE) { must(await supabase.from('artists').update({ verified: !!verified }).eq('id', id).select()); return refresh() }
+  db.artists.find((a) => a.id === id).verified = !!verified; save()
+}
 export async function updateRelease(admin, id, { title, price, color, status, videoUrl, artistId }) {
   requireAdmin(admin)
   if (!(title || '').trim()) throw new Error('Le titre ne peut pas être vide.')
