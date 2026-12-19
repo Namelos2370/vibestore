@@ -22,3 +22,9 @@ export function PriceTag({ c }) { return <span className="muted small">{fcfa(c.v
 
 export const evStateLabel = (st) => (st === 'closed' ? 'Terminé' : st === 'live' ? 'Billets en vente' : st === 'pending' ? 'En attente de validation' : st === 'rejected' ? 'Refusé' : 'Brouillon')
 export const fmtDay = (ms) => new Date(ms).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+
+/** Lieu de l'événement : la ville n'est ajoutée que si elle n'est pas déjà dans le nom du lieu. */
+export const evPlace = (e) => {
+  const v = (e.venue || '').trim(), c = (e.city || '').trim()
+  return !c || v.toLowerCase().includes(c.toLowerCase()) ? v || c : v ? `${v}, ${c}` : c
+}

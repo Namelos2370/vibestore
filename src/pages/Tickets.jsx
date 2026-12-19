@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
 import { useDb, ticketsOn, publicEvents, eventState, eventTypes, typeLeft, fcfa } from '../lib/store'
 import { Empty } from '../components/ui'
-import { Pic, evStateLabel, fmtDate } from '../components/contest'
+import { Pic, evStateLabel, fmtDate, evPlace } from '../components/contest'
 
 export default function Tickets() {
   usePageMeta({ title: 'Billets d’événements', description: 'Achète tes billets de concerts et d’événements par Mobile Money, avec QR code, sur VibeStore.' })
@@ -25,7 +25,7 @@ export default function Tickets() {
                 <div className="cbody">
                   <span className={'cstate ' + st}>{st === 'live' && left === 0 ? 'Complet' : evStateLabel(st)}</span>
                   <b>{e.title}</b>
-                  <span className="muted small">{fmtDate(e.start)}{e.venue ? ` · ${e.venue}` : ''}{e.city ? `, ${e.city}` : ''}</span>
+                  <span className="muted small">{fmtDate(e.start)}{evPlace(e) ? ` · ${evPlace(e)}` : ''}</span>
                   {st === 'live' && from > 0 && <span className="small">À partir de {fcfa(from)}</span>}
                 </div>
               </Link>

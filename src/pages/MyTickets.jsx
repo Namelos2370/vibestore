@@ -3,7 +3,7 @@ import { usePageMeta } from '../lib/seo'
 import { useDb, useUser, myTickets, fcfa } from '../lib/store'
 import { Empty } from '../components/ui'
 import Qr from '../components/Qr'
-import { fmtDay } from '../components/contest'
+import { fmtDay, evPlace } from '../components/contest'
 
 const pretty = (c) => c.replace(/(.{4})/g, '$1 ').trim()
 
@@ -25,7 +25,7 @@ export default function MyTickets() {
             return (
               <section key={t.id} className={'panel ticket' + (t.status === 'used' ? ' used' : '')}>
                 <b>{e ? e.title : 'Événement'}</b>
-                <span className="muted small">{e ? fmtDay(e.start) : ''}{e && e.venue ? ` · ${e.venue}` : ''}</span>
+                <span className="muted small">{e ? fmtDay(e.start) : ''}{e && evPlace(e) ? ` · ${evPlace(e)}` : ''}</span>
                 <span className="small">{ty ? ty.name : 'Billet'} · {fcfa(t.price)}</span>
                 <div className="qrbox"><Qr text={t.code} />{t.status === 'used' && <span className="qrused">Utilisé</span>}</div>
                 <code className="tcodeline">{pretty(t.code)}</code>

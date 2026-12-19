@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useDb, eventState, eventTypes, eventMoney, eventCommission, approveEvent, rejectEvent, closeEvent, deleteEvent, setEventCommission, recordEventPayout, updateSettings, ticketsOn, fcfa, PAYOUT_METHODS } from '../lib/store'
 import { Empty } from '../components/ui'
-import { evStateLabel, fmtDate } from '../components/contest'
+import { evStateLabel, fmtDate, evPlace } from '../components/contest'
 
 function Row({ admin, e }) {
   const db = useDb()
@@ -22,7 +22,7 @@ function Row({ admin, e }) {
       </div>
       {open && (
         <div className="stack">
-          <p className="muted small">Organisateur : {owner ? `${owner.name} (${owner.email})` : e.ownerId} · {fmtDate(e.start)} → {fmtDate(e.end)} · {e.venue}{e.city ? `, ${e.city}` : ''}<br />Billets : {eventTypes(db, e.id).map((t) => `${t.name} ${fcfa(t.price)} x ${t.quantity}`).join(' · ') || '—'}<br />Versement : {(PAYOUT_METHODS.find(([k]) => k === priv.payoutMethod) || [])[1] || '—'} {priv.payoutNumber || '(non renseigné)'}</p>
+          <p className="muted small">Organisateur : {owner ? `${owner.name} (${owner.email})` : e.ownerId} · {fmtDate(e.start)} → {fmtDate(e.end)} · {evPlace(e)}<br />Billets : {eventTypes(db, e.id).map((t) => `${t.name} ${fcfa(t.price)} x ${t.quantity}`).join(' · ') || '—'}<br />Versement : {(PAYOUT_METHODS.find(([k]) => k === priv.payoutMethod) || [])[1] || '—'} {priv.payoutNumber || '(non renseigné)'}</p>
           <Link className="small" to={`/billets/${e.id}`}>Voir la page publique</Link>
           {err && <p className="err" role="alert">{err}</p>}
           <div className="row wrap">

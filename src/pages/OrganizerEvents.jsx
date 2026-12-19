@@ -4,7 +4,7 @@ import { usePageMeta } from '../lib/seo'
 import { useDb, useUser, ticketsOn, myEvents, eventState, eventTypes, eventMoney, eventCommission, eventEditable, typeSold, createEvent, updateEvent, submitEvent, withdrawEvent, deleteEvent, saveTicketType, deleteTicketType, fcfa, PAYOUT_METHODS, MIN_TICKET_PRICE } from '../lib/store'
 import { Empty } from '../components/ui'
 import Scanner from '../components/Scanner'
-import { Pic, evStateLabel, toLocalInput, fmtDate } from '../components/contest'
+import { Pic, evStateLabel, toLocalInput, fmtDate, evPlace } from '../components/contest'
 
 const blank = () => ({ title: '', description: '', venue: '', city: '', startsAt: toLocalInput(Date.now() + 14 * 86400000), endsAt: toLocalInput(Date.now() + 14 * 86400000 + 6 * 3600000), payoutMethod: 'momo', payoutNumber: '', cover: null })
 
@@ -155,7 +155,7 @@ function Detail({ e }) {
   return (
     <>
       <div className="row wrap"><Pic path={e.coverPath} name={e.title} className="cpic" /><div><h2>{e.title}</h2><span className={'cstate ' + st}>{evStateLabel(st)}</span></div></div>
-      <p className="muted">{fmtDate(e.start)} → {fmtDate(e.end)} · {e.venue}{e.city ? `, ${e.city}` : ''}</p>
+      <p className="muted">{fmtDate(e.start)} → {fmtDate(e.end)} · {evPlace(e)}</p>
       {e.status === 'rejected' && <p className="err">Refusé : {e.rejectReason}. Corrige puis renvoie-le.</p>}
       {e.status === 'pending' && <p className="ok">L’équipe VibeStore vérifie ton événement. Tu seras prévenu dès sa validation.</p>}
       {err && <p className="err" role="alert">{err}</p>}

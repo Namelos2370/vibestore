@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
 import { useDb, useUser, ticketsOn, eventState, eventTypes, typeLeft, ticketsOpen, livePayments, buyTickets, payTickets, MAX_TICKETS_PER_ORDER, fcfa } from '../lib/store'
 import { Empty } from '../components/ui'
-import { Pic, evStateLabel, fmtDay, fmtDate } from '../components/contest'
+import { Pic, evStateLabel, fmtDay, fmtDate, evPlace } from '../components/contest'
 
 function BuyPanel({ e, t, onClose }) {
   const db = useDb()
@@ -84,7 +84,7 @@ export default function EventPage() {
       <span className={'cstate ' + st}>{evStateLabel(st)}</span>
       <h1 className="h1">{e.title}</h1>
       {e.status !== 'live' && e.status !== 'closed' && <p className="err">Cet événement n’est pas public : {evStateLabel(e.status).toLowerCase()}.</p>}
-      <p className="muted">{fmtDay(e.start)}{e.end > e.start ? ` · fin prévue ${fmtDate(e.end)}` : ''}<br />{e.venue}{e.city ? `, ${e.city}` : ''}</p>
+      <p className="muted">{fmtDay(e.start)}{e.end > e.start ? ` · fin prévue ${fmtDate(e.end)}` : ''}<br />{evPlace(e)}</p>
       {e.description && <p className="pre">{e.description}</p>}
       <div className="row wrap"><button className="btn ghost small" type="button" onClick={share}>{copied ? 'Lien copié' : 'Partager cet événement'}</button></div>
 
