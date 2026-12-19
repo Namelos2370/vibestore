@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { pruneFavs } from './favs'
-import { useDb, useUser, pruneGuestLikes, listenRight, countPlay, trackAudioUrl, coverUrl, PREVIEW_SECONDS, artistLine } from './store'
+import { useDb, useUser, pruneGuestLikes, listenRight, countPlay, trackAudioUrl, coverUrl, PREVIEW_SECONDS, artistLine, isClip, clipPreviewUrl } from './store'
 
 const Ctx = createContext(null)
 export const useApp = () => useContext(Ctx)
@@ -20,6 +20,7 @@ export function AppProvider({ children }) {
   const [pos, setPos] = useState(0)
   const [notice, setNotice] = useState(null)
   const [ended, setEnded] = useState(0)
+  const [clipView, setClipView] = useState(null)
   const modeRef = useRef('preview')
   const reqRef = useRef(0)
 
@@ -59,6 +60,15 @@ export function AppProvider({ children }) {
     if (right === 'signup') { setNotice({ type: 'signup' }); return }
     if (right === 'expired') { setNotice({ type: 'expired' }); return }
     setNotice(null)
+    // Clip : on regarde la vidéo (aperçu de 30 s avant achat, clip complet après achat) au lieu d'écouter seulement le son.
+    if (isClip(t) && ((right === 'full' && t.audioPath) || (right !== 'full' && t.previewVideoPath))) {
+      a.pause(); setPlaying(false)
+      countPlay(t.id)
+      const req = ++reqRef.current
+      const get = right === 'full' ? trackAudioUrl(t, 'full') : Promise.resolve(clipPreviewUrl(t))
+      get.then((url) => { if (req === reqRef.current && url) setClipView({ t, url, full: right === 'full' }) }).catch(() => {})
+      return
+    }
     if (track && track.id === t.id && right === modeRef.current) {
       if (a.paused) { if (modeRef.current === 'preview' && a.currentTime >= PREVIEW_SECONDS) a.currentTime = 0; a.play(); setPlaying(true) }
       else { a.pause(); setPlaying(false) }
@@ -108,10 +118,10 @@ export function AppProvider({ children }) {
   const clearCart = useCallback(() => setCart([]), [])
 
   const value = useMemo(() => ({
-    track, mode, playing, pos, notice, setNotice, play, toggle, seek, ended,
+    track, mode, playing, pos, notice, setNotice, play, toggle, seek, ended, clipView, closeClip: () => setClipView(null),
     cart, addToCart, removeFromCart, clearCart,
     audioDuration: () => (audioRef.current && audioRef.current.duration) || DEMO_SECONDS,
-  }), [track, mode, playing, pos, notice, ended, play, toggle, seek, cart, addToCart, removeFromCart, clearCart])
+  }), [track, mode, playing, pos, notice, ended, clipView, play, toggle, seek, cart, addToCart, removeFromCart, clearCart])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

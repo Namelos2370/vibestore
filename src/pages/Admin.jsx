@@ -1,7 +1,7 @@
 import { usePageMeta } from '../lib/seo'
 import { useState } from 'react'
 import { Navigate } from 'react-router-dom'
-import { isClip, purchaseMedia, useDb, useUser, createArtist, createRelease, updateArtist, updateRelease, updateTrack, deleteArtist, deleteRelease, deleteTrack, createPromo, setPromoActive, deletePromo, deleteNotification, updateSettings, togglePayment, currentCommission, fcfa, MIN_PRICE, openRequests, purchasesOn, livePayments } from '../lib/store'
+import { isClip, purchaseMedia, useDb, useUser, createArtist, createRelease, makeClipPreview, lastPreviewWarning, updateArtist, updateRelease, updateTrack, deleteArtist, deleteRelease, deleteTrack, createPromo, setPromoActive, deletePromo, deleteNotification, updateSettings, togglePayment, currentCommission, fcfa, MIN_PRICE, openRequests, purchasesOn, livePayments } from '../lib/store'
 import { Empty } from '../components/ui'
 import AdminContests from './AdminContests'
 import AdminEvents from './AdminEvents'
@@ -106,6 +106,7 @@ function ReleaseForm({ admin, artists, preset, media = 'sound' }) {
       await createRelease(admin, { artistId: artistId || preset, title, kind, albumPrice, color, tracks: rows, cover, videoUrl, videoFile, media })
       setTitle(''); setRows([emptyRow()]); setCover(null); setVideoUrl(''); setVideoFile(null); setCoverKey((k) => k + 1)
       setOk((clip ? 'Clip publié' : 'Son publié') + ' pour ' + (artists.find((a) => a.id === (artistId || preset))?.name || 'l’artiste') + '.')
+      if (clip && lastPreviewWarning) setErr(lastPreviewWarning)
     } catch (x) { setErr(x.message) } finally { setBusy(false) }
   }
   const shown = kind === 'single' ? rows.slice(0, 1) : rows
@@ -177,6 +178,7 @@ function CatalogManager({ admin, onSheet, mode = 'artists' }) {
   const [edit, setEdit] = useState(null) // { kind, id, f }
   const [msg, setMsg] = useState('')
   const [open, setOpen] = useState({})
+  const [busyPrev, setBusyPrev] = useState('')
   const [q, setQ] = useState('')
   const [flt, setFlt] = useState('all')
   async function run(fn) { setMsg(''); try { await fn() ; setEdit(null) } catch (e) { setMsg(e.message) } }
@@ -276,6 +278,7 @@ function CatalogManager({ admin, onSheet, mode = 'artists' }) {
                             ) : (
                               <div className="row wrap mrow">
                                 <div className="tmeta grow"><span>{t.title}{(t.featIds || []).length > 0 && ' (feat. ' + t.featIds.map((id) => db.artists.find((x) => x.id === id)?.name).filter(Boolean).join(', ') + ')'}{hidden(t) && <span className="badge"> Masqué</span>} · {fcfa(t.price)} · {mmss(t.duration)}{t.audioPath ? '' : isClip(t) ? ' · clip de test' : ' · son de test'}{t.lyrics ? ' · paroles' : ''}</span></div>
+                                {isClip(t) && t.audioPath && <button className="btn small ghost" type="button" disabled={busyPrev === t.id} onClick={async () => { setBusyPrev(t.id); try { await makeClipPreview(admin, t.id); window.alert('Aperçu vidéo créé.') } catch (x) { window.alert(x.message) } finally { setBusyPrev('') } }}>{busyPrev === t.id ? 'Création…' : t.previewVideoPath ? 'Refaire l’aperçu' : 'Aperçu vidéo'}</button>}
                                 <button className="btn small ghost" type="button" onClick={() => setEdit({ kind: 'track', id: t.id, f: { title: t.title, price: t.price, lyrics: t.lyrics || '', featIds: t.featIds || [] } })}>Modifier</button>
                                 <button className="btn small ghost" type="button" onClick={() => run(() => updateTrack(admin, t.id, { title: t.title, price: t.price, status: st(t), lyrics: t.lyrics }))}>{hidden(t) ? 'Réafficher' : 'Masquer'}</button>
                                 <button className="btn small ghost danger" type="button" onClick={() => ask(`Supprimer « ${t.title} » définitivement, avec son fichier et son annonce ?`) && run(() => deleteTrack(admin, t.id))}>Supprimer</button>

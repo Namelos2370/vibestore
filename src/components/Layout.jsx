@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useApp } from '../lib/AppContext'
-import { autoPush, catalog, featuredFirst, owns, useDb, useUser, useUnread, signOut, openRequests, purchasesOn, contestsOn, ticketsOn, trialDaysLeft, mmss, PREVIEW_SECONDS, fcfa, artistLine } from '../lib/store'
+import { autoPush, catalog, featuredFirst, owns, useDb, useUser, useUnread, signOut, openRequests, purchasesOn, contestsOn, ticketsOn, trialDaysLeft, mmss, PREVIEW_SECONDS, fcfa, artistLine, coverUrl } from '../lib/store'
 import { AddButton, Cover } from './ui'
 import InstallPrompt from './InstallPrompt'
 import { PoweredBy } from './BlueEnergy'
@@ -131,6 +131,29 @@ function ClipAd() {
   )
 }
 
+/** Lecture vidéo d'un clip : aperçu de 30 s avant achat, clip complet pour l'acheteur. */
+function ClipViewer() {
+  const { clipView, closeClip } = useApp()
+  useEffect(() => {
+    if (!clipView) return
+    const k = (e) => { if (e.key === 'Escape') closeClip() }
+    document.addEventListener('keydown', k)
+    return () => document.removeEventListener('keydown', k)
+  }, [clipView]) // eslint-disable-line
+  if (!clipView) return null
+  const { t, url, full } = clipView
+  return (
+    <div className="clipmodal" role="dialog" aria-label={`Clip : ${t.title}`} onClick={closeClip}>
+      <div className="cbox" onClick={(e) => e.stopPropagation()}>
+        <video src={url} controls autoPlay playsInline poster={coverUrl(t.album?.coverPath) || undefined} />
+        <p className="muted small">{t.title} · {artistLine(t)}{full ? '' : ' · Aperçu gratuit de 30 s'}</p>
+        {!full && <AddButton type="track" id={t.id} price={t.price} />}
+        <button className="btn ghost" type="button" onClick={closeClip}>Fermer</button>
+      </div>
+    </div>
+  )
+}
+
 function Player() {
   const { track, playing, pos, mode, notice, setNotice, toggle, seek, addToCart, audioDuration } = useApp()
   const user = useUser()
@@ -224,6 +247,7 @@ export default function Layout() {
         </span>
         <PoweredBy />
       </footer>
+      <ClipViewer />
       <Player />
       <InstallPrompt />
       <nav className="tabbar" aria-label="Navigation mobile">

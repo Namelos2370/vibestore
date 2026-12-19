@@ -175,6 +175,22 @@ export function signOut() {
   localStorage.removeItem(SESSION); save()
 }
 
+/** Adresse publique de l'aperçu vidéo de 30 s d'un clip ('' s'il n'existe pas). */
+export const clipPreviewUrl = (t) => (REMOTE && t && t.previewVideoPath ? supabase.storage.from('previews').getPublicUrl(t.previewVideoPath).data.publicUrl : '')
+/** Demande au serveur de générer l'aperçu vidéo (30 s, 360p) d'un clip à partir du fichier complet. */
+export async function makeClipPreview(admin, trackId) {
+  requireAdmin(admin)
+  if (!REMOTE) return
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) throw new Error('Connecte-toi.')
+  let r
+  try { r = await fetch('/api/clip-preview', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ trackId }) }) } catch { throw new Error('Connexion impossible. Vérifie ton réseau.') }
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(j.error || 'Aperçu vidéo impossible.')
+  await refresh()
+}
+export let lastPreviewWarning = ''
+
 /** Artistes en featuring : sans doublon et sans l'artiste principal. */
 export const cleanFeats = (ids, mainId) => [...new Set((ids || []).filter((x) => x && x !== mainId))]
 
@@ -361,7 +377,7 @@ const must = ({ data, error }) => { if (error) throw new Error(frError(error.mes
 
 const mapArtist = (a) => ({ photoPath: a.photo_path || '', city: a.city || '', links: a.links || {}, verified: !!a.verified, id: a.id, userId: a.user_id, name: a.name, genre: a.genre, bio: a.bio, status: a.status, account: a.account, createdAt: ms(a.created_at) })
 const mapAlbum = (r) => ({ coverPath: r.cover_path, videoUrl: r.video_url || '', id: r.id, artistId: r.artist_id, title: r.title, kind: r.kind, color: r.color, price: r.price, status: r.status, createdAt: ms(r.created_at) })
-const mapTrack = (t) => ({ media: t.media === 'clip' ? 'clip' : 'sound', lyrics: t.lyrics || '', id: t.id, albumId: t.release_id, artistId: t.artist_id, title: t.title, duration: t.duration, price: t.price, seed: t.seed, audioName: t.audio_name, audioPath: t.audio_path, previewPath: t.preview_path, status: t.status, plays: t.plays, featIds: Array.isArray(t.feat_ids) ? t.feat_ids : [] })
+const mapTrack = (t) => ({ media: t.media === 'clip' ? 'clip' : 'sound', lyrics: t.lyrics || '', id: t.id, albumId: t.release_id, artistId: t.artist_id, title: t.title, duration: t.duration, price: t.price, seed: t.seed, audioName: t.audio_name, audioPath: t.audio_path, previewPath: t.preview_path, status: t.status, plays: t.plays, featIds: Array.isArray(t.feat_ids) ? t.feat_ids : [], previewVideoPath: t.preview_video_path || '' })
 const mapPurchase = (p) => ({ id: p.id, userId: p.user_id, itemType: p.item_type === 'release' ? 'album' : 'track', itemId: p.item_id, artistId: p.artist_id, amount: p.amount, commissionPct: Number(p.commission_pct), method: p.method, status: p.status || 'paid', at: ms(p.created_at) })
 const mapSettings = (s) => ({
   commissionPct: Number(s.commission_pct), promoCommissionPct: Number(s.promo_commission_pct), promoMonths: s.promo_months,
@@ -631,6 +647,13 @@ async function remoteCreateRelease(admin, { artistId, title, kind, albumPrice, c
     throw new Error(frError(ins.error.message))
   }
   await refresh()
+  lastPreviewWarning = ''
+  if (media === 'clip') {
+    for (const r of prepared) {
+      if (!r.audio_path) continue
+      try { await makeClipPreview(admin, r.id) } catch (x) { lastPreviewWarning = 'Le clip est publié, mais son aperçu vidéo n’a pas pu être créé (' + x.message + '). Réessaie avec « Aperçu vidéo » sur le clip.' }
+    }
+  }
   const art = db.artists.find((a) => a.id === artistId)
   announce(admin, { title: `Nouvelle sortie : ${title.trim()}`, body: art ? art.name : '', url: `/sortie/${rel.id}` }).catch(() => {})
   return rel.id

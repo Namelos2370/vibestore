@@ -1568,3 +1568,8 @@ revoke execute on function public._wallet(uuid) from public, anon, authenticated
 -- v1.16 : featuring (artistes invités sur un titre, musique ou clip)
 -- ============================================================
 alter table public.tracks add column if not exists feat_ids uuid[] not null default '{}';
+
+-- ============================================================
+-- v1.17 : aperçu vidéo public (30 s) des clips
+-- ============================================================
+alter table public.tracks add column if not exists preview_video_path text;
