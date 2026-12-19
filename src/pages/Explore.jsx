@@ -1,7 +1,7 @@
 import { usePageMeta } from '../lib/seo'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useDb, catalog, likeCount, artistLine } from '../lib/store'
+import { useDb, catalog, likeCount, artistLine, photoUrl } from '../lib/store'
 import { AlbumCard, TrackRow, Empty, MediaSwitch } from '../components/ui'
 import { Icon, Verified } from '../components/Icon'
 
@@ -28,6 +28,32 @@ export default function Explore() {
   f.albums = [...f.albums].sort((a, b) => albumScore(b) - albumScore(a))
   f.artists = [...f.artists].sort((a, b) => artistScore(b) - artistScore(a) || a.name.localeCompare(b.name))
 
+  const [all, setAll] = useState({})
+  const toggle = (k) => setAll((x) => ({ ...x, [k]: !x[k] }))
+  const newest = useMemo(() => [...albums].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)), [albums])
+  const topTracks = f.tracks.slice(0, 10)
+
+  /** Une rangée : défile de côté, ou s'étale en grille avec « Voir tout ». */
+  const Row = ({ id, title, count, children, grid }) => (
+    <section className="mrowsec">
+      <div className="mrowhead">
+        <h2>{title}</h2>
+        {count > 3 && <button type="button" className="linkbtn" onClick={() => toggle(id)}>{all[id] ? 'Réduire' : 'Voir tout'}</button>}
+      </div>
+      <div className={(grid ? 'mgrid' : 'mscroll') + (all[id] ? ' open' : '')}>{children}</div>
+    </section>
+  )
+  const Round = ({ a }) => {
+    const img = photoUrl(a.photoPath)
+    return (
+      <Link to={`/artiste/${a.id}`} className="round">
+        <span className="rphoto">{img ? <img src={img} alt="" loading="lazy" decoding="async" /> : <b>{(a.name || '?').charAt(0).toUpperCase()}</b>}</span>
+        <span className="rname">{a.name}{a.verified && <Verified />}</span>
+        {stats[a.id] && <small>{stats[a.id].plays} écoutes</small>}
+      </Link>
+    )
+  }
+
   return (
     <>
       <h1 className="h1">Musique</h1>
@@ -37,20 +63,30 @@ export default function Explore() {
         <input id="search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ex. Bikutsi, Nadège…" />
       </label>
 
-      <section>
-        <h2>{s ? 'Artistes' : 'Top artistes'}</h2>
-        {f.artists.length ? (
-          <div className="chips">{f.artists.map((a, i) => <Link key={a.id} className="chip" to={`/artiste/${a.id}`}>{a.name}{a.verified && <Verified />}{stats[a.id] && <small className="cs"> · {stats[a.id].plays} écoutes · {stats[a.id].likes} j’aime</small>}</Link>)}</div>
-        ) : <Empty>Aucun artiste trouvé.</Empty>}
-      </section>
-      <section>
-        <h2>{s ? 'Albums et singles' : 'Albums et singles populaires'}</h2>
-        {f.albums.length ? <div className="grid">{f.albums.map((al) => <AlbumCard key={al.id} al={al} />)}</div> : <Empty>Aucune sortie trouvée.</Empty>}
-      </section>
-      <section>
-        <h2>{s ? 'Titres' : 'Titres les plus aimés'}</h2>
-        {f.tracks.length ? <ul className="tracks">{f.tracks.map((t) => <TrackRow key={t.id} t={t} />)}</ul> : <Empty>Aucun titre trouvé.</Empty>}
-      </section>
+      {s ? (
+        <>
+          <section><h2>Artistes</h2>{f.artists.length ? <div className="mscroll">{f.artists.map((a) => <Round key={a.id} a={a} />)}</div> : <Empty>Aucun artiste trouvé.</Empty>}</section>
+          <section><h2>Albums et singles</h2>{f.albums.length ? <div className="grid">{f.albums.map((al) => <AlbumCard key={al.id} al={al} />)}</div> : <Empty>Aucune sortie trouvée.</Empty>}</section>
+          <section><h2>Titres</h2>{f.tracks.length ? <ul className="tracks">{f.tracks.map((t) => <TrackRow key={t.id} t={t} />)}</ul> : <Empty>Aucun titre trouvé.</Empty>}</section>
+        </>
+      ) : albums.length === 0 && artists.length === 0 ? (
+        <Empty>Le catalogue est vide pour le moment. Reviens bientôt.</Empty>
+      ) : (
+        <>
+          {newest.length > 0 && <Row id="new" title="Nouveautés" count={newest.length} grid={all.new}>{newest.slice(0, all.new ? 60 : 10).map((al) => <AlbumCard key={al.id} al={al} />)}</Row>}
+          {f.artists.length > 0 && <Row id="art" title="Artistes" count={f.artists.length} grid={all.art}>{f.artists.slice(0, all.art ? 100 : 12).map((a) => <Round key={a.id} a={a} />)}</Row>}
+          {f.albums.some((al) => albumScore(al) > 0) && <Row id="alb" title="Populaires" count={f.albums.length} grid={all.alb}>{f.albums.slice(0, all.alb ? 60 : 10).map((al) => <AlbumCard key={al.id} al={al} />)}</Row>}
+          {f.tracks.length > 0 && (
+            <section>
+              <div className="mrowhead">
+                <h2>Titres les plus aimés</h2>
+                {f.tracks.length > 10 && <button type="button" className="linkbtn" onClick={() => toggle('trk')}>{all.trk ? 'Réduire' : 'Voir tout'}</button>}
+              </div>
+              <ul className="tracks">{(all.trk ? f.tracks : topTracks).map((t) => <TrackRow key={t.id} t={t} />)}</ul>
+            </section>
+          )}
+        </>
+      )}
     </>
   )
 }
