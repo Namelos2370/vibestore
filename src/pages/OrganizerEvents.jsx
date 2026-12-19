@@ -87,10 +87,21 @@ function Editor({ e, onDone }) {
   const [f, setF] = useState(e ? { title: e.title, description: e.description, venue: e.venue, city: e.city, startsAt: toLocalInput(e.start), endsAt: toLocalInput(e.end), payoutMethod: priv.payoutMethod || 'momo', payoutNumber: priv.payoutNumber || '', cover: null } : blank())
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
+  const [rows, setRows] = useState([{ name: 'Standard', price: '', quantity: '' }])
   const set = (k) => (x) => setF({ ...f, [k]: x.target.value })
+  const setRow = (i, k) => (x) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: x.target.value } : r)))
   async function submit(x) {
-    x.preventDefault(); setErr(''); setBusy(true)
-    try { const id = e ? (await updateEvent(user, e.id, f), e.id) : await createEvent(user, f); onDone(id) } catch (y) { setErr(y.message) } finally { setBusy(false) }
+    x.preventDefault(); setErr('')
+    const filled = rows.filter((r) => r.price !== '' || r.quantity !== '')
+    if (!e && !filled.length) { setErr('Ajoute au moins un billet avec son prix et le nombre de places.'); return }
+    setBusy(true)
+    try {
+      if (e) { await updateEvent(user, e.id, f); onDone(e.id); return }
+      for (const r of filled) { if (!(r.name || '').trim() || !(Number(r.price) >= MIN_TICKET_PRICE) || !(Number(r.quantity) >= 1)) throw new Error(`Chaque billet a besoin d’un nom, d’un prix d’au moins ${MIN_TICKET_PRICE} FCFA et d’un nombre de places.`) }
+      const id = await createEvent(user, f)
+      for (const r of filled) await saveTicketType(user, id, r)
+      onDone(id)
+    } catch (y) { setErr(y.message) } finally { setBusy(false) }
   }
   return (
     <form className="panel form" onSubmit={submit}>
@@ -106,6 +117,21 @@ function Editor({ e, onDone }) {
         <label className="field grow"><span>Début</span><input id="estart" type="datetime-local" value={f.startsAt} onChange={set('startsAt')} /></label>
         <label className="field grow"><span>Fin</span><input id="eend" type="datetime-local" value={f.endsAt} onChange={set('endsAt')} /></label>
       </div>
+      {!e && (
+        <>
+          <h3>Billets et prix</h3>
+          <p className="muted small">Par exemple Standard 2 000 FCFA, VIP 10 000 FCFA. Tu pourras en ajouter d’autres avant l’envoi pour validation.</p>
+          {rows.map((r, i) => (
+            <div className="row wrap" key={i}>
+              <label className="field grow2"><span>Nom du billet</span><input id={'tn' + i} value={r.name} onChange={setRow(i, 'name')} placeholder="Standard, VIP…" /></label>
+              <label className="field grow"><span>Prix (FCFA)</span><input id={'tp' + i} type="number" inputMode="numeric" min={MIN_TICKET_PRICE} step="100" value={r.price} onChange={setRow(i, 'price')} /></label>
+              <label className="field grow"><span>Places</span><input id={'tq' + i} type="number" inputMode="numeric" min="1" value={r.quantity} onChange={setRow(i, 'quantity')} /></label>
+              {rows.length > 1 && <button className="btn ghost small danger" type="button" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Retirer</button>}
+            </div>
+          ))}
+          <button className="btn ghost small" type="button" onClick={() => setRows([...rows, { name: '', price: '', quantity: '' }])}>+ Ajouter un autre billet</button>
+        </>
+      )}
       <h3>Où recevoir tes revenus</h3>
       <div className="row wrap">
         <label className="field grow"><span>Moyen</span><select id="epm" value={f.payoutMethod} onChange={set('payoutMethod')}>{PAYOUT_METHODS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
