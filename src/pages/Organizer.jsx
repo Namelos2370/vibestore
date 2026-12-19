@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
-import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, setRegistration, reviewApplication, contestResults, contestMoney, contestCommission, createContest, updateContest, submitContest, withdrawContest, deleteContest, saveCandidate, deleteCandidate, fcfa, PAYOUT_METHODS, MIN_VOTE_PRICE } from '../lib/store'
+import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, reviewApplication, contestResults, contestMoney, contestCommission, createContest, updateContest, setContestPhase, deleteContest, saveCandidate, deleteCandidate, fcfa, MIN_VOTE_PRICE, CONTEST_PHASES } from '../lib/store'
 import { Empty } from '../components/ui'
-import { Pic, stateLabel, toLocalInput, fmtDate } from '../components/contest'
+import { Pic, stateLabel } from '../components/contest'
 
-const blank = () => ({ title: '', description: '', rules: '', votePrice: 100, startsAt: toLocalInput(Date.now()), endsAt: toLocalInput(Date.now() + 14 * 86400000), showRanking: true, payoutMethod: 'momo', payoutNumber: '', cover: null })
 
 function Candidates({ c, locked }) {
   const db = useDb()
@@ -32,7 +31,7 @@ function Candidates({ c, locked }) {
           </li>
         ))}</ul>
       ) : <Empty>Aucun candidat. Ajoute au moins 2 candidats.</Empty>}
-      {locked ? <p className="muted small">Des votes ont déjà été enregistrés : la liste des candidats ne peut plus changer. Écris à l’équipe VibeStore en cas d’erreur.</p> : (
+      {locked ? <p className="muted small">Les inscriptions sont terminées : la liste des candidats ne peut plus changer. Écris à l’équipe VibeStore en cas d’erreur.</p> : (
         <form onSubmit={add}>
           <h3>{f.id ? 'Modifier le candidat' : 'Ajouter un candidat'}</h3>
           <div className="row wrap">
@@ -55,46 +54,37 @@ function Registrations({ c }) {
   const user = useUser()
   const apps = contestApplications(db, c.id)
   const pending = apps.filter((a) => a.status === 'pending')
-  const [ends, setEnds] = useState(c.regEnds ? toLocalInput(c.regEnds) : '')
   const [err, setErr] = useState('')
   const [copied, setCopied] = useState(false)
   const run = (fn) => async () => { setErr(''); try { await fn() } catch (x) { setErr(x.message) } }
   const url = `${location.origin}/concours/${c.id}/inscription`
   const waText = encodeURIComponent(`Inscris-toi comme candidat au concours « ${c.title} » sur VibeStore : ${url}`)
-  const canAdd = candidatesEditable(db, c)
+  const open = registrationOpen(c)
   return (
     <section className="panel">
       <h2>Inscriptions des candidats {pending.length > 0 && <span className="cstate live">{pending.length} à traiter</span>}</h2>
-      {c.status !== 'live' ? <p className="muted">Publie ton concours pour obtenir le lien d’inscription : les candidats s’inscrivent eux-mêmes et leurs demandes arrivent ici.</p> : (
+      {open ? (
         <>
-          <p>{registrationOpen(c) ? <b>Inscriptions ouvertes{c.regEnds ? ` jusqu’au ${fmtDate(c.regEnds)}` : ''}.</b> : 'Inscriptions fermées.'}</p>
-          <div className="row wrap">
-            <label className="field grow"><span>Date limite (facultatif)</span><input id="regend" type="datetime-local" value={ends} onChange={(e) => setEnds(e.target.value)} /></label>
-            {registrationOpen(c)
-              ? <button className="btn ghost small" type="button" onClick={run(() => setRegistration(user, c.id, false, ''))}>Fermer les inscriptions</button>
-              : <button className="btn buy small" type="button" onClick={run(() => setRegistration(user, c.id, true, ends))}>Ouvrir les inscriptions</button>}
-            {registrationOpen(c) && ends !== (c.regEnds ? toLocalInput(c.regEnds) : '') && <button className="btn ghost small" type="button" onClick={run(() => setRegistration(user, c.id, true, ends))}>Enregistrer la date</button>}
-          </div>
+          <p className="muted">Partage ce lien : les candidats s’inscrivent eux-mêmes (sans compte) et leur demande arrive ici. Une fois acceptés, ils apparaissent sur la page de vote.</p>
           <div className="row wrap">
             <input readOnly aria-label="Lien d’inscription des candidats" value={url} onFocus={(e) => e.target.select()} style={{ flex: 1, minWidth: 180 }} />
             <button className="btn ghost small" type="button" onClick={async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { /* copie refusée */ } }}>{copied ? 'Lien copié' : 'Copier le lien'}</button>
             <a className="btn buy small" href={`https://wa.me/?text=${waText}`} target="_blank" rel="noopener noreferrer">Partager sur WhatsApp</a>
           </div>
-          {!canAdd && <p className="muted small">Des votes ont déjà été enregistrés : les nouvelles candidatures ne peuvent plus être acceptées.</p>}
-          {err && <p className="err" role="alert">{err}</p>}
-          {pending.length === 0 ? <p className="muted small">Aucune candidature en attente.</p> : (
-            <ul className="clist">{pending.map((a) => (
-              <li key={a.id} className="citem">
-                <Pic path={a.photoPath} name={a.name} />
-                <div className="cinfo"><b>{a.name}</b>{a.bio && <span className="muted small">{a.bio}</span>}<a className="small" href={`https://wa.me/237${a.phone}`} target="_blank" rel="noopener noreferrer">Contacter : {a.phone}</a>{a.email && <span className="muted small">{a.email}</span>}</div>
-                <button className="btn buy small" type="button" disabled={!canAdd} onClick={run(() => reviewApplication(user, a.id, true))}>Accepter</button>
-                <button className="btn ghost small danger" type="button" onClick={run(() => reviewApplication(user, a.id, false))}>Refuser</button>
-              </li>
-            ))}</ul>
-          )}
-          {apps.length - pending.length > 0 && <p className="muted small">{apps.filter((a) => a.status === 'accepted').length} acceptée(s), {apps.filter((a) => a.status === 'rejected').length} refusée(s).</p>}
         </>
-      )}
+      ) : <p className="muted">Les inscriptions sont terminées.</p>}
+      {err && <p className="err" role="alert">{err}</p>}
+      {open && (pending.length === 0 ? <p className="muted small">Aucune candidature en attente.</p> : (
+        <ul className="clist">{pending.map((a) => (
+          <li key={a.id} className="citem">
+            <Pic path={a.photoPath} name={a.name} />
+            <div className="cinfo"><b>{a.name}</b>{a.bio && <span className="muted small">{a.bio}</span>}<a className="small" href={`https://wa.me/237${a.phone}`} target="_blank" rel="noopener noreferrer">Contacter : {a.phone}</a>{a.email && <span className="muted small">{a.email}</span>}</div>
+            <button className="btn buy small" type="button" onClick={run(() => reviewApplication(user, a.id, true))}>Accepter</button>
+            <button className="btn ghost small danger" type="button" onClick={run(() => reviewApplication(user, a.id, false))}>Refuser</button>
+          </li>
+        ))}</ul>
+      ))}
+      {apps.length - pending.length > 0 && <p className="muted small">{apps.filter((a) => a.status === 'accepted').length} acceptée(s), {apps.filter((a) => a.status === 'rejected').length} refusée(s).</p>}
     </section>
   )
 }
@@ -128,10 +118,8 @@ function Stats({ c }) {
 }
 
 function Editor({ c, onDone }) {
-  const db = useDb()
   const user = useUser()
-  const priv = c ? db.contestPrivate[c.id] || {} : {}
-  const [f, setF] = useState(c ? { title: c.title, description: c.description, rules: c.rules, votePrice: c.votePrice, startsAt: toLocalInput(c.start), endsAt: toLocalInput(c.end), showRanking: c.showRanking, payoutMethod: priv.payoutMethod || 'momo', payoutNumber: priv.payoutNumber || '', cover: null } : blank())
+  const [f, setF] = useState(c ? { title: c.title, description: c.description, rules: c.rules, votePrice: c.votePrice, showRanking: c.showRanking, cover: null } : { title: '', description: '', rules: '', votePrice: 100, showRanking: true, cover: null })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value })
@@ -146,21 +134,42 @@ function Editor({ c, onDone }) {
       <label className="field"><span>Présentation</span><textarea id="cdesc" rows="3" value={f.description} onChange={set('description')} /></label>
       <label className="field"><span>Règlement (critères, jury, prix à gagner…)</span><textarea id="crules" rows="3" value={f.rules} onChange={set('rules')} /></label>
       <label className="field"><span>Affiche ou image du concours (facultatif)</span><input id="ccover" type="file" accept="image/*" onChange={(e) => setF({ ...f, cover: e.target.files?.[0] || null })} /></label>
-      <div className="row wrap">
-        <label className="field grow"><span>Prix d’un vote (FCFA, {MIN_VOTE_PRICE} minimum)</span><input id="cprice" type="number" min={MIN_VOTE_PRICE} step="50" value={f.votePrice} onChange={set('votePrice')} /></label>
-        <label className="field grow"><span>Début des votes</span><input id="cstart" type="datetime-local" value={f.startsAt} onChange={set('startsAt')} /></label>
-        <label className="field grow"><span>Fin des votes</span><input id="cend" type="datetime-local" value={f.endsAt} onChange={set('endsAt')} /></label>
-      </div>
-      <label className="radio"><input type="checkbox" checked={f.showRanking} onChange={(e) => setF({ ...f, showRanking: e.target.checked })} /> Afficher le classement pendant les votes (sinon il apparaît à la fin)</label>
-      <h3>Où recevoir tes revenus</h3>
-      <div className="row wrap">
-        <label className="field grow"><span>Moyen</span><select id="cpm" value={f.payoutMethod} onChange={set('payoutMethod')}>{PAYOUT_METHODS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-        <label className="field grow2"><span>Numéro ou compte</span><input id="cpn" value={f.payoutNumber} onChange={set('payoutNumber')} placeholder="6 70 00 00 00" /></label>
-      </div>
+      <label className="field"><span>Prix d’un vote (FCFA, {MIN_VOTE_PRICE} minimum)</span><input id="cprice" type="number" min={MIN_VOTE_PRICE} step="50" value={f.votePrice} onChange={set('votePrice')} /></label>
+      <label className="radio"><input type="checkbox" checked={f.showRanking} onChange={(e) => setF({ ...f, showRanking: e.target.checked })} /> Afficher le classement pendant les votes (sinon il apparaît avec les résultats)</label>
+      <p className="muted small">Pas de dates à fixer : tu pilotes le concours depuis ton tableau de bord, phase par phase (inscriptions, votes, résultats, fin). Tes retraits se font depuis ton portefeuille.</p>
       {err && <p className="err" role="alert">{err}</p>}
       <button className="btn buy" type="submit" disabled={busy}>{c ? 'Enregistrer' : 'Créer le concours'}</button>
       {c && <button className="btn ghost" type="button" onClick={() => onDone(c.id)}>Annuler</button>}
     </form>
+  )
+}
+
+const NEXT = {
+  registration: ['voting', 'Ouvrir les votes', 'Les inscriptions seront fermées et la liste des candidats figée. Les votes commencent tout de suite. Continuer ?'],
+  voting: ['results', 'Clôturer les votes et publier les résultats', 'Les votes s’arrêtent et le classement final devient public. Continuer ?'],
+  results: ['ended', 'Terminer le concours', 'Le concours sera marqué comme terminé. Continuer ?'],
+}
+
+function Phases({ c }) {
+  const user = useUser()
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const idx = CONTEST_PHASES.findIndex(([k]) => k === c.phase)
+  const next = NEXT[c.phase]
+  async function go() {
+    if (!window.confirm(next[2])) return
+    setErr(''); setBusy(true)
+    try { await setContestPhase(user, c.id, next[0]) } catch (x) { setErr(x.message) } finally { setBusy(false) }
+  }
+  return (
+    <section className="panel">
+      <h2>Phase du concours</h2>
+      <ol className="phases" aria-label="Phases du concours">
+        {CONTEST_PHASES.map(([k, l], i) => <li key={k} className={i < idx ? 'done' : i === idx ? 'now' : ''} aria-current={i === idx ? 'step' : undefined}><span>{i + 1}</span>{l}</li>)}
+      </ol>
+      {next ? <button className="btn buy" type="button" disabled={busy} onClick={go}>{next[1]}</button> : <p className="muted">Le concours est terminé.</p>}
+      {err && <p className="err" role="alert">{err}</p>}
+    </section>
   )
 }
 
@@ -170,26 +179,23 @@ function Detail({ c }) {
   const [edit, setEdit] = useState(false)
   const [err, setErr] = useState('')
   const st = contestState(c)
-  const editable = c.status === 'draft' || c.status === 'rejected'
   const run = (fn) => async () => { setErr(''); try { await fn() } catch (x) { setErr(x.message) } }
   if (edit) return <Editor c={c} onDone={() => setEdit(false)} />
+  const reg = c.phase === 'registration'
   return (
     <>
       <div className="row wrap"><Pic path={c.coverPath} name={c.title} className="cpic" /><div><h2>{c.title}</h2><span className={'cstate ' + st}>{stateLabel(c, st)}</span></div></div>
-      <p className="muted">{fcfa(c.votePrice)} le vote · du {fmtDate(c.start)} au {fmtDate(c.end)}</p>
-      {c.status === 'rejected' && <p className="err">Refusé : {c.rejectReason}. Corrige puis renvoie-le.</p>}
-      {c.status === 'pending' && <p className="ok">L’équipe VibeStore vérifie ton concours. Tu seras prévenu dès sa validation.</p>}
+      <p className="muted">{fcfa(c.votePrice)} le vote</p>
       {err && <p className="err" role="alert">{err}</p>}
       <div className="row wrap">
-        {(editable || c.status === 'pending') && <button className="btn ghost small" type="button" onClick={() => setEdit(true)}>Modifier</button>}
-        {editable && <button className="btn buy small" type="button" onClick={run(() => submitContest(user, c.id))}>Publier le concours</button>}
-        {c.status === 'pending' && <button className="btn ghost small" type="button" onClick={run(() => withdrawContest(user, c.id))}>Retirer ma demande</button>}
-        {(c.status === 'live' || c.status === 'closed') && <Link className="btn buy small" to={`/concours/${c.id}`}>Voir la page publique</Link>}
-        {editable && <button className="btn ghost small danger" type="button" onClick={() => window.confirm('Supprimer ce concours ?') && run(() => deleteContest(user, c.id))()}>Supprimer</button>}
+        {reg && <button className="btn ghost small" type="button" onClick={() => setEdit(true)}>Modifier</button>}
+        <Link className="btn buy small" to={`/concours/${c.id}`}>Voir la page publique</Link>
+        {reg && !(db.contestVotes || []).some((v) => v.contestId === c.id) && <button className="btn ghost small danger" type="button" onClick={() => window.confirm('Supprimer ce concours ?') && run(() => deleteContest(user, c.id))()}>Supprimer</button>}
       </div>
+      <Phases c={c} />
+      {reg && <Registrations c={c} />}
       <Candidates c={c} locked={!candidatesEditable(db, c)} />
-      {c.status !== 'closed' && <Registrations c={c} />}
-      {(c.status === 'live' || c.status === 'closed') && <Stats c={c} />}
+      {c.phase !== 'registration' && <Stats c={c} />}
     </>
   )
 }
@@ -214,7 +220,7 @@ export default function Organizer() {
   return (
     <>
       <h1 className="h1">Espace organisateur</h1>
-      <p className="muted">Création gratuite. Commission de {db.settings.voteCommissionPct} % sur chaque vote. Ton concours est vérifié par l’équipe VibeStore avant d’ouvrir.</p>
+      <p className="muted">Création gratuite. Commission de {db.settings.voteCommissionPct} % sur chaque vote.</p>
       {creating ? <Editor onDone={(id) => { setCreating(false); setSel(id) }} /> : c ? (
         <>
           <button className="btn ghost small" type="button" onClick={() => setSel(null)}>← Mes concours</button>

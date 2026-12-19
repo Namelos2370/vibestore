@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
 import { useDb, useUser, contestsOn, contestState, votingOpen, registrationOpen, submitApplication, contestResults, rankingVisible, castVotes, payVotes, livePayments, fcfa, VOTE_PACKS } from '../lib/store'
 import { Empty } from '../components/ui'
-import { Pic, stateLabel, timeLeft, fmtDate } from '../components/contest'
+import { Pic, stateLabel, fmtDate } from '../components/contest'
 
 function VotePanel({ c, cand, onClose }) {
   const db = useDb()
@@ -119,7 +119,7 @@ export default function ContestPage() {
       <span className={'cstate ' + st}>{stateLabel(c, st)}</span>
       <h1 className="h1">{c.title}</h1>
       {c.status !== 'live' && c.status !== 'closed' && <p className="err">Ce concours n’est pas public : {stateLabel(c, c.status).toLowerCase()}.</p>}
-      <p className="muted">{open ? `Votes ouverts jusqu’au ${fmtDate(c.end)} (encore ${timeLeft(c.end)}).` : st === 'soon' ? `Les votes ouvrent le ${fmtDate(c.start)}.` : st === 'closed' ? 'Les votes sont terminés.' : ''} {fcfa(c.votePrice)} le vote.</p>
+      <p className="muted">{open ? 'Les votes sont ouverts.' : st === 'registration' ? 'Les inscriptions des candidats sont ouvertes ; les votes ouvriront ensuite.' : st === 'results' || st === 'closed' ? 'Les votes sont terminés.' : ''} {fcfa(c.votePrice)} le vote.</p>
       {c.description && <p className="pre">{c.description}</p>}
       <div className="row wrap"><button className="btn ghost small" type="button" onClick={share}>{copied ? 'Lien copié' : 'Partager ce concours'}</button></div>
 
@@ -127,7 +127,7 @@ export default function ContestPage() {
 
       {cand && open && <VotePanel key={cand.id} c={c} cand={cand} onClose={() => setPick(null)} />}
 
-      <h2>{st === 'closed' ? 'Résultats' : show ? 'Classement' : 'Candidats'}</h2>
+      <h2>{st === 'closed' || st === 'results' ? 'Résultats' : show ? 'Classement' : 'Candidats'}</h2>
       {!show && st !== 'closed' && <p className="muted small">Le classement est caché par l’organisateur jusqu’à la fin des votes.</p>}
       <ul className="clist">
         {order.map((x) => (
@@ -135,7 +135,7 @@ export default function ContestPage() {
             <span className="crank" aria-hidden="true">{show ? x.rank : ''}</span>
             <Pic path={x.photoPath} name={x.name} />
             <div className="cinfo">
-              <b>{x.name}{st === 'closed' && x.rank === 1 && r.total > 0 ? ' · Gagnant' : ''}</b>
+              <b>{x.name}{(st === 'closed' || st === 'results') && x.rank === 1 && r.total > 0 ? ' · Gagnant' : ''}</b>
               {x.bio && <span className="muted small">{x.bio}</span>}
               {show && <div className="bar" role="img" aria-label={`${x.votes} votes, ${x.pct} %`}><i style={{ width: `${x.pct}%` }} /></div>}
               {show && <span className="small">{x.votes.toLocaleString('fr-FR')} vote{x.votes > 1 ? 's' : ''} · {x.pct} %</span>}

@@ -1699,3 +1699,156 @@ end $$;
 -- Les concours en attente (ancien circuit) deviennent publics.
 update public.contests set status = 'live' where status = 'pending' and ends_at > now();
 update public.events set status = 'live' where status = 'pending' and ends_at > now();
+
+
+-- v1.20 : le concours se gère par PHASES depuis le tableau de bord de l'organisateur
+--   inscription -> vote -> résultats -> terminé (plus de dates à la création, plus de numéro de versement).
+do $$ begin
+  if not exists (select 1 from information_schema.columns where table_schema='public' and table_name='contests' and column_name='phase') then
+    alter table public.contests add column phase text not null default 'registration' check (phase in ('registration','voting','results','ended'));
+    update public.contests set phase = case
+      when status = 'closed' then 'ended'
+      when ends_at is not null and now() >= ends_at then 'results'
+      when now() >= starts_at then 'voting'
+      else 'registration' end
+    where status in ('live','closed');
+  end if;
+end $$;
+alter table public.contests alter column ends_at drop not null;
+alter table public.contests drop constraint if exists contests_check;
+alter table public.contests add constraint contests_check check (ends_at is null or ends_at > starts_at);
+
+drop policy if exists "concours: creation" on public.contests;
+create policy "concours: creation" on public.contests for insert with check (owner_id = auth.uid() and status in ('draft','live') and phase = 'registration');
+drop policy if exists "concours: modif proprietaire" on public.contests;
+create policy "concours: modif proprietaire" on public.contests for update
+  using (owner_id = auth.uid() and (status in ('draft','pending','rejected') or (status = 'live' and phase = 'registration')))
+  with check (owner_id = auth.uid());
+
+create or replace function public.contests_guard() returns trigger language plpgsql as $$
+begin
+  if public.is_admin() or coalesce(auth.role(), '') = 'service_role' or coalesce(current_setting('vibestore.phase_rpc', true), '') = '1' then return new; end if;
+  if new.owner_id <> old.owner_id then raise exception 'Le propriétaire ne peut pas être changé.'; end if;
+  if new.phase <> old.phase then raise exception 'Change la phase depuis ton tableau de bord.'; end if;
+  if new.status <> old.status and not (old.status in ('draft','rejected','pending') and new.status = 'live') then
+    raise exception 'Seule l''équipe VibeStore peut clôturer ou suspendre un concours.';
+  end if;
+  return new;
+end $$;
+
+create or replace function public.events_guard() returns trigger language plpgsql as $$
+begin
+  if public.is_admin() or coalesce(auth.role(), '') = 'service_role' then return new; end if;
+  if new.owner_id <> old.owner_id then raise exception 'Le propriétaire ne peut pas être changé.'; end if;
+  if new.status <> old.status and not (old.status in ('draft','rejected','pending') and new.status = 'live') then
+    raise exception 'Seule l''équipe VibeStore peut clôturer ou suspendre un événement.';
+  end if;
+  if new.status = 'live' and old.status <> 'live' then
+    if new.ends_at <= now() then raise exception 'La fin de l''événement doit être dans le futur.'; end if;
+    if not exists (select 1 from public.ticket_types t where t.event_id = new.id) then raise exception 'Ajoute au moins un type de billet.'; end if;
+  end if;
+  return new;
+end $$;
+
+create or replace function public.candidates_editable(p_contest uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.contests c
+    where c.id = p_contest and c.owner_id = auth.uid()
+      and (c.status in ('draft','rejected') or (c.status = 'live' and c.phase = 'registration'))
+  );
+$$;
+
+create or replace function public.contest_tally() returns table (contest_id uuid, candidate_id uuid, votes bigint)
+language sql stable security definer set search_path = public as $$
+  select v.contest_id, v.candidate_id, sum(v.qty)::bigint
+  from public.contest_votes v join public.contests c on c.id = v.contest_id
+  where v.status = 'paid'
+    and (c.status in ('live','closed') or c.owner_id = auth.uid() or public.is_admin())
+    and (c.show_ranking or c.status = 'closed' or c.phase in ('results','ended') or c.owner_id = auth.uid() or public.is_admin())
+  group by v.contest_id, v.candidate_id;
+$$;
+grant execute on function public.contest_tally() to anon, authenticated;
+
+create or replace function public._vote_check(p_user uuid, p_candidate uuid, p_qty integer, out c public.contests, out cand public.contest_candidates, out pct numeric)
+language plpgsql security definer set search_path = public as $$
+declare s public.settings%rowtype;
+begin
+  select * into s from public.settings where id = 1;
+  if not s.contests_enabled then raise exception 'Les concours ne sont pas ouverts pour le moment.'; end if;
+  if p_user is not null and exists (select 1 from public.profiles where id = p_user and blocked) then raise exception 'Ce compte est suspendu.'; end if;
+  if p_qty is null or p_qty < 1 or p_qty > 1000 then raise exception 'Choisis entre 1 et 1000 votes.'; end if;
+  select * into cand from public.contest_candidates where id = p_candidate;
+  if not found then raise exception 'Candidat introuvable.'; end if;
+  select * into c from public.contests where id = cand.contest_id;
+  if c.status <> 'live' then raise exception 'Ce concours n''est pas ouvert aux votes.'; end if;
+  if c.phase <> 'voting' then raise exception 'Les votes ne sont pas ouverts pour ce concours.'; end if;
+  select coalesce((select commission_pct from public.contest_private where contest_id = c.id), s.vote_commission_pct) into pct;
+end $$;
+revoke execute on function public._vote_check(uuid, uuid, integer) from public, anon, authenticated;
+
+create or replace function public.submit_application(p_contest uuid, p_name text, p_bio text, p_phone text, p_email text, p_photo text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare c public.contests%rowtype; v_id uuid; ph text;
+begin
+  select * into c from public.contests where id = p_contest;
+  if not found or c.status <> 'live' or c.phase <> 'registration' then raise exception 'Les inscriptions sont fermées.'; end if;
+  if length(trim(coalesce(p_name, ''))) < 2 then raise exception 'Entre ton nom.'; end if;
+  ph := regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g');
+  ph := regexp_replace(ph, '^237', '');
+  if ph !~ '^6[0-9]{8}$' then raise exception 'Entre un numéro camerounais valide (9 chiffres).'; end if;
+  if (select count(*) from public.contest_applications where contest_id = p_contest and phone = ph and status = 'pending') >= 2 then
+    raise exception 'Tu as déjà une demande en attente pour ce concours.';
+  end if;
+  if (select count(*) from public.contest_applications where contest_id = p_contest and status = 'pending') >= 300 then
+    raise exception 'Trop de demandes en attente pour ce concours.';
+  end if;
+  insert into public.contest_applications (contest_id, name, bio, phone, email, photo_path)
+    values (p_contest, left(trim(p_name), 80), left(coalesce(p_bio, ''), 600), ph, left(coalesce(p_email, ''), 120), nullif(p_photo, '')) returning id into v_id;
+  return v_id;
+end $$;
+
+create or replace function public.review_application(p_app uuid, p_accept boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare a public.contest_applications%rowtype; c public.contests%rowtype;
+begin
+  select * into a from public.contest_applications where id = p_app;
+  if not found then raise exception 'Candidature introuvable.'; end if;
+  select * into c from public.contests where id = a.contest_id;
+  if not (c.owner_id = auth.uid() or public.is_admin()) then raise exception 'Candidature introuvable.'; end if;
+  if a.status <> 'pending' then raise exception 'Cette candidature a déjà été traitée.'; end if;
+  if p_accept then
+    if c.phase <> 'registration' and not public.is_admin() then
+      raise exception 'Les inscriptions sont terminées : on ne peut plus ajouter de candidat.';
+    end if;
+    insert into public.contest_candidates (contest_id, name, bio, photo_path, position)
+      values (c.id, a.name, a.bio, a.photo_path, (select count(*) from public.contest_candidates where contest_id = c.id));
+    update public.contest_applications set status = 'accepted' where id = p_app;
+  else
+    update public.contest_applications set status = 'rejected' where id = p_app;
+  end if;
+end $$;
+
+-- Changement de phase par l'organisateur (ou l'équipe) : toujours vers l'avant.
+create or replace function public.set_contest_phase(p_contest uuid, p_phase text) returns void
+language plpgsql security definer set search_path = public as $$
+declare c public.contests%rowtype; order_old int; order_new int;
+begin
+  select * into c from public.contests where id = p_contest;
+  if not found or not (c.owner_id = auth.uid() or public.is_admin()) then raise exception 'Concours introuvable.'; end if;
+  if c.status not in ('live','closed') then raise exception 'Ce concours n''est pas publié.'; end if;
+  order_old := array_position(array['registration','voting','results','ended'], c.phase);
+  order_new := array_position(array['registration','voting','results','ended'], p_phase);
+  if order_new is null then raise exception 'Phase inconnue.'; end if;
+  if order_new <= order_old and not public.is_admin() then raise exception 'On ne peut pas revenir à une phase précédente.'; end if;
+  if p_phase = 'voting' and (select count(*) from public.contest_candidates where contest_id = p_contest) < 2 then
+    raise exception 'Ajoute au moins 2 candidats avant d''ouvrir les votes.';
+  end if;
+  perform set_config('vibestore.phase_rpc', '1', true);
+  update public.contests set phase = p_phase, status = case when p_phase = 'ended' then 'closed' else 'live' end,
+    starts_at = case when p_phase = 'voting' then now() else starts_at end,
+    ends_at = case when p_phase in ('results','ended') and ends_at is null then now() else ends_at end
+  where id = p_contest;
+end $$;
+revoke execute on function public.set_contest_phase(uuid, text) from public, anon;
+grant execute on function public.set_contest_phase(uuid, text) to authenticated;

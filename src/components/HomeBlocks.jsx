@@ -12,7 +12,7 @@ export function ContestCard({ c, db }) {
       <div className="cbody">
         <span className={'cstate ' + st}>{stateLabel(c, st)}</span>
         <b>{c.title}</b>
-        <span className="muted small">{st === 'closed' ? 'Résultats disponibles' : st === 'soon' ? 'Ouverture bientôt' : `Fin dans ${timeLeft(c.end)}`} · {r.list.length} candidats</span>
+        <span className="muted small">{st === 'closed' || st === 'results' ? 'Résultats disponibles' : st === 'registration' ? 'Inscriptions ouvertes' : 'Votes en cours'} · {r.list.length} candidats</span>
       </div>
     </Link>
   )

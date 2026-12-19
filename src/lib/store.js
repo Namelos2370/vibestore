@@ -1307,7 +1307,7 @@ export async function payLive(user, cartItems, methodId, phone, onStatus = () =>
 
 
 /* ---------- Promos (publicités de marque, ex. Blue Energy) : rien à vendre ---------- */
-const mapContest = (r) => ({ id: r.id, ownerId: r.owner_id, title: r.title, description: r.description || '', rules: r.rules || '', coverPath: r.cover_path || '', votePrice: r.vote_price, start: ms(r.starts_at), end: ms(r.ends_at), status: r.status, showRanking: r.show_ranking !== false, regOpen: !!r.reg_open, regEnds: r.reg_ends_at ? ms(r.reg_ends_at) : 0, rejectReason: r.reject_reason || '', createdAt: ms(r.created_at) })
+const mapContest = (r) => ({ id: r.id, ownerId: r.owner_id, title: r.title, description: r.description || '', rules: r.rules || '', coverPath: r.cover_path || '', votePrice: r.vote_price, start: ms(r.starts_at), end: ms(r.ends_at), status: r.status, phase: r.phase || 'registration', showRanking: r.show_ranking !== false, regOpen: !!r.reg_open, regEnds: r.reg_ends_at ? ms(r.reg_ends_at) : 0, rejectReason: r.reject_reason || '', createdAt: ms(r.created_at) })
 const mapPromo = (r) => ({ id: r.id, title: r.title, brand: r.brand || 'Blue Energy', videoUrl: r.video_url, ctaLabel: r.cta_label || '', ctaUrl: r.cta_url || '', active: !!r.active, views: Number(r.views) || 0, createdAt: ms(r.created_at) })
 export const activePromos = (d) => (d.promos || []).filter((p) => p.active)
 const seenPromo = new Set()
@@ -1357,15 +1357,16 @@ export const VOTE_PACKS = [1, 5, 10, 50, 100]
 export const MIN_VOTE_PRICE = 50
 export const contestsOn = (d) => d.settings.contestsEnabled !== false
 export const CONTEST_STATUS = { draft: 'Brouillon', pending: 'En attente de validation', live: 'En cours', closed: 'Terminé', rejected: 'Refusé' }
-/** État réel : un concours « en cours » dont la date de fin est passée est terminé. */
-export const contestState = (c, at = Date.now()) => (c.status === 'live' && at >= c.end ? 'closed' : c.status === 'live' && at < c.start ? 'soon' : c.status)
-export const votingOpen = (c, at = Date.now()) => c.status === 'live' && at >= c.start && at < c.end
-export const publicContests = (d) => (d.contests || []).filter((c) => c.status === 'live' || c.status === 'closed').sort((a, b) => (contestState(a) === 'closed') - (contestState(b) === 'closed') || a.end - b.end)
+export const CONTEST_PHASES = [['registration', 'Inscriptions'], ['voting', 'Votes'], ['results', 'Résultats'], ['ended', 'Fin du concours']]
+/** État affiché : inscriptions, votes en cours (« live »), résultats, ou terminé (« closed »). */
+export const contestState = (c) => (c.status === 'closed' || c.phase === 'ended' ? 'closed' : c.status !== 'live' ? c.status : c.phase === 'voting' ? 'live' : c.phase === 'results' ? 'results' : 'registration')
+export const votingOpen = (c) => c.status === 'live' && c.phase === 'voting'
+export const publicContests = (d) => (d.contests || []).filter((c) => c.status === 'live' || c.status === 'closed').sort((a, b) => (contestState(a) === 'closed') - (contestState(b) === 'closed') || (b.createdAt || 0) - (a.createdAt || 0))
 export const myContests = (d, user) => (user ? (d.contests || []).filter((c) => c.ownerId === user.id) : [])
 export const contestCandidates = (d, id) => (d.candidates || []).filter((x) => x.contestId === id)
 export const candidateVotes = (d, candidateId) => (REMOTE ? d.tally?.[candidateId] || 0 : (d.contestVotes || []).filter((v) => v.candidateId === candidateId && v.status === 'paid').reduce((t, v) => t + v.qty, 0))
 /** Classement visible ? (l'organisateur et l'équipe le voient toujours) */
-export const rankingVisible = (d, c, user) => !!c && (c.showRanking || contestState(c) === 'closed' || (user && (user.role === 'admin' || user.id === c.ownerId)))
+export const rankingVisible = (d, c, user) => !!c && (c.showRanking || contestState(c) === 'closed' || contestState(c) === 'results' || (user && (user.role === 'admin' || user.id === c.ownerId)))
 export function contestResults(d, c) {
   const list = contestCandidates(d, c.id).map((x) => ({ ...x, votes: candidateVotes(d, x.id) }))
   const total = list.reduce((t, x) => t + x.votes, 0)
@@ -1394,10 +1395,7 @@ function checkContestForm(f) {
   if (title.length < 3) throw new Error('Donne un titre au concours (3 caractères minimum).')
   const price = Math.round(Number(f.votePrice))
   if (!(price >= MIN_VOTE_PRICE)) throw new Error(`Le prix d’un vote est de ${MIN_VOTE_PRICE} FCFA minimum.`)
-  const start = new Date(f.startsAt).getTime(), end = new Date(f.endsAt).getTime()
-  if (!Number.isFinite(start) || !Number.isFinite(end)) throw new Error('Indique les dates de début et de fin des votes.')
-  if (end <= start) throw new Error('La fin des votes doit être après le début.')
-  return { title, price, start, end }
+  return { title, price }
 }
 const ownContest = (user, id) => {
   const c = db.contests.find((x) => x.id === id)
@@ -1407,46 +1405,39 @@ const ownContest = (user, id) => {
 export async function createContest(user, f) {
   if (!user) throw new Error('Connecte-toi pour créer un concours.')
   if (!contestsOn(db)) throw new Error('Les concours ne sont pas ouverts pour le moment.')
-  const { title, price, start, end } = checkContestForm(f)
+  const { title, price } = checkContestForm(f)
   const id = REMOTE ? crypto.randomUUID() : uid('ct-')
   const cover = f.cover ? await uploadContestImage(f.cover, id) : ''
-  const row = { id, owner_id: user.id, title, description: (f.description || '').trim(), rules: (f.rules || '').trim(), cover_path: cover || null, vote_price: price, starts_at: new Date(start).toISOString(), ends_at: new Date(end).toISOString(), show_ranking: f.showRanking !== false, status: 'draft' }
-  const priv = { contest_id: id, payout_method: f.payoutMethod || 'momo', payout_number: (f.payoutNumber || '').trim() }
-  if (REMOTE) { must(await supabase.from('contests').insert(row).select()); must(await supabase.from('contest_private').insert(priv).select()); await refresh(); return id }
+  // Publié tout de suite, en phase « inscriptions » ; les phases suivantes se pilotent depuis le tableau de bord.
+  const row = { id, owner_id: user.id, title, description: (f.description || '').trim(), rules: (f.rules || '').trim(), cover_path: cover || null, vote_price: price, starts_at: new Date().toISOString(), ends_at: null, show_ranking: f.showRanking !== false, status: 'live', phase: 'registration' }
+  if (REMOTE) { must(await supabase.from('contests').insert(row).select()); must(await supabase.from('contest_private').insert({ contest_id: id }).select()); await refresh(); return id }
   db.contests.unshift(mapContest({ ...row, created_at: new Date().toISOString(), reject_reason: '' }))
-  db.contestPrivate[id] = { payoutMethod: priv.payout_method, payoutNumber: priv.payout_number, commissionPct: null }
+  db.contestPrivate[id] = { payoutMethod: 'momo', payoutNumber: '', commissionPct: null }
   save(); return id
 }
 export async function updateContest(user, id, f) {
   const c = ownContest(user, id)
-  if (!['draft', 'rejected', 'pending'].includes(c.status) && user.role !== 'admin') throw new Error('Un concours publié ne peut plus être modifié : écris à l’équipe VibeStore.')
-  const { title, price, start, end } = checkContestForm(f)
-  const row = { title, description: (f.description || '').trim(), rules: (f.rules || '').trim(), vote_price: price, starts_at: new Date(start).toISOString(), ends_at: new Date(end).toISOString(), show_ranking: f.showRanking !== false }
+  if (!(c.status === 'live' && c.phase === 'registration') && !['draft', 'rejected', 'pending'].includes(c.status) && user.role !== 'admin') throw new Error('Le concours ne peut plus être modifié une fois les votes ouverts.')
+  const { title, price } = checkContestForm(f)
+  const row = { title, description: (f.description || '').trim(), rules: (f.rules || '').trim(), vote_price: price, show_ranking: f.showRanking !== false }
   if (f.cover) row.cover_path = await uploadContestImage(f.cover, id)
-  const priv = { payout_method: f.payoutMethod || 'momo', payout_number: (f.payoutNumber || '').trim() }
-  if (REMOTE) {
-    must(await supabase.from('contests').update(row).eq('id', id).select())
-    must(await supabase.from('contest_private').upsert({ contest_id: id, ...priv }).select())
-    return refresh()
-  }
-  Object.assign(c, { title, description: row.description, rules: row.rules, votePrice: price, start, end, showRanking: row.show_ranking }, row.cover_path ? { coverPath: row.cover_path } : {})
-  db.contestPrivate[id] = { ...(db.contestPrivate[id] || { commissionPct: null }), payoutMethod: priv.payout_method, payoutNumber: priv.payout_number }
+  if (REMOTE) { must(await supabase.from('contests').update(row).eq('id', id).select()); return refresh() }
+  Object.assign(c, { title, description: row.description, rules: row.rules, votePrice: price, showRanking: row.show_ranking }, row.cover_path ? { coverPath: row.cover_path } : {})
   save()
 }
-async function setContestStatus(id, status, extra = {}) {
-  if (REMOTE) { must(await supabase.from('contests').update({ status, ...extra }).eq('id', id).select()); return refresh() }
-  const c = db.contests.find((x) => x.id === id); if (!c) return
-  c.status = status; if ('reject_reason' in extra) c.rejectReason = extra.reject_reason
-  save()
-}
-export async function submitContest(user, id) {
+/** Passe le concours à la phase suivante : inscriptions -> votes -> résultats -> fin. */
+export async function setContestPhase(user, id, phase) {
   const c = ownContest(user, id)
-  if (c.end <= Date.now()) throw new Error('La date de fin des votes est déjà passée : modifie-la.')
-  if (!(db.contestPrivate[id]?.payoutNumber || '').trim()) throw new Error('Indique le numéro sur lequel tu veux recevoir tes revenus.')
-  await setContestStatus(id, 'live', { reject_reason: '' })
-  // Peu de candidats : on ouvre aussitôt les inscriptions pour que les candidats s’inscrivent par le lien.
-  if (contestCandidates(db, id).length < 2) await setRegistration(user, id, true, '')
+  const order = CONTEST_PHASES.map(([k]) => k)
+  if (!order.includes(phase)) throw new Error('Phase inconnue.')
+  if (order.indexOf(phase) <= order.indexOf(c.phase) && user.role !== 'admin') throw new Error('On ne peut pas revenir à une phase précédente.')
+  if (phase === 'voting' && contestCandidates(db, id).length < 2) throw new Error('Ajoute au moins 2 candidats avant d’ouvrir les votes.')
+  if (REMOTE) { must(await supabase.rpc('set_contest_phase', { p_contest: id, p_phase: phase })); return refresh() }
+  c.phase = phase; c.status = phase === 'ended' ? 'closed' : 'live'
+  if (phase === 'voting') c.start = Date.now()
+  save()
 }
+export async function submitContest(user, id) { ownContest(user, id) }
 export async function withdrawContest(user, id) { ownContest(user, id); return setContestStatus(id, 'draft') }
 export async function deleteContest(user, id) {
   const c = ownContest(user, id)
@@ -1457,10 +1448,10 @@ export async function deleteContest(user, id) {
   save()
 }
 /** Candidats modifiables : brouillon/refusé, ou en cours tant qu'aucun vote n'a été enregistré. */
-export const candidatesEditable = (d, c) => c.status === 'draft' || c.status === 'rejected' || (c.status === 'live' && !(d.contestVotes || []).some((v) => v.contestId === c.id && v.status !== 'failed'))
+export const candidatesEditable = (d, c) => c.status === 'draft' || c.status === 'rejected' || (c.status === 'live' && c.phase === 'registration')
 export async function saveCandidate(user, contestId, f) {
   const c = ownContest(user, contestId)
-  if (user.role !== 'admin' && !candidatesEditable(db, c)) throw new Error('Des votes ont déjà été enregistrés : la liste des candidats ne peut plus changer.')
+  if (user.role !== 'admin' && !candidatesEditable(db, c)) throw new Error('Les inscriptions sont terminées : la liste des candidats ne peut plus changer.')
   const name = (f.name || '').trim()
   if (name.length < 2) throw new Error('Donne le nom du candidat.')
   const id = f.id || (REMOTE ? crypto.randomUUID() : uid('cd-'))
@@ -1479,7 +1470,7 @@ export async function saveCandidate(user, contestId, f) {
 export async function deleteCandidate(user, id) {
   const cd = db.candidates.find((x) => x.id === id); if (!cd) return
   const c = ownContest(user, cd.contestId)
-  if (user.role !== 'admin' && !candidatesEditable(db, c)) throw new Error('Des votes ont déjà été enregistrés : la liste des candidats ne peut plus changer.')
+  if (user.role !== 'admin' && !candidatesEditable(db, c)) throw new Error('Les inscriptions sont terminées : la liste des candidats ne peut plus changer.')
   if (REMOTE) { must(await supabase.from('contest_candidates').delete().eq('id', id).select()); return refresh() }
   db.candidates = db.candidates.filter((x) => x.id !== id); db.contestVotes = db.contestVotes.filter((x) => x.candidateId !== id); save()
 }
@@ -1518,8 +1509,7 @@ function voteChecks(user, candidateId, qty) {
   if (!c) throw new Error('Candidat introuvable.')
   if (!contestsOn(db)) throw new Error('Les concours ne sont pas ouverts pour le moment.')
   if (c.status !== 'live') throw new Error('Ce concours n’est pas ouvert aux votes.')
-  if (Date.now() < c.start) throw new Error('Les votes ne sont pas encore ouverts.')
-  if (Date.now() >= c.end) throw new Error('Les votes sont terminés.')
+  if (c.phase !== 'voting') throw new Error('Les votes ne sont pas ouverts pour ce concours.')
   return { n, c }
 }
 export const livePaymentsVotes = livePayments
@@ -1579,7 +1569,7 @@ export function myActivity(d, user) {
 }
 
 /* ---------- Inscriptions des candidats ---------- */
-export const registrationOpen = (c, at = Date.now()) => c.status === 'live' && c.regOpen && (!c.regEnds || at < c.regEnds) && at < c.end
+export const registrationOpen = (c) => c.status === 'live' && c.phase === 'registration'
 export const contestApplications = (d, id) => (d.applications || []).filter((a) => a.contestId === id)
 export async function setRegistration(user, id, open, endsAt) {
   ownContest(user, id)
@@ -1613,7 +1603,7 @@ export async function submitApplication(contestId, f) {
 export async function reviewApplication(user, id, accept) {
   const a = db.applications.find((x) => x.id === id); if (!a) return
   const c = ownContest(user, a.contestId)
-  if (accept && !candidatesEditable(db, c) && user.role !== 'admin') throw new Error('Des votes ont déjà été enregistrés : on ne peut plus ajouter de candidat.')
+  if (accept && !candidatesEditable(db, c) && user.role !== 'admin') throw new Error('Les inscriptions sont terminées : on ne peut plus ajouter de candidat.')
   if (REMOTE) { must(await supabase.rpc('review_application', { p_app: id, p_accept: !!accept })); return refresh() }
   a.status = accept ? 'accepted' : 'rejected'
   if (accept) db.candidates.push({ id: uid('cd-'), contestId: a.contestId, name: a.name, bio: a.bio, photoPath: a.photoPath, position: contestCandidates(db, a.contestId).length })
@@ -1706,7 +1696,6 @@ export async function submitEvent(user, id) {
   const e = ownEvent(user, id)
   if (!eventTypes(db, id).length) throw new Error('Ajoute au moins un type de billet avant de publier l’événement.')
   if (e.end <= Date.now()) throw new Error('La fin de l’événement est déjà passée : modifie la date.')
-  if (!(db.eventPrivate[id]?.payoutNumber || '').trim()) throw new Error('Indique le numéro sur lequel tu veux recevoir tes revenus.')
   return setEventStatus(id, 'live', { reject_reason: '' })
 }
 export async function withdrawEvent(user, id) { ownEvent(user, id); return setEventStatus(id, 'draft') }

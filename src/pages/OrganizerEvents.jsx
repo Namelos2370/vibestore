@@ -132,11 +132,7 @@ function Editor({ e, onDone }) {
           <button className="btn ghost small" type="button" onClick={() => setRows([...rows, { name: '', price: '', quantity: '' }])}>+ Ajouter un autre billet</button>
         </>
       )}
-      <h3>Où recevoir tes revenus</h3>
-      <div className="row wrap">
-        <label className="field grow"><span>Moyen</span><select id="epm" value={f.payoutMethod} onChange={set('payoutMethod')}>{PAYOUT_METHODS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-        <label className="field grow2"><span>Numéro ou compte</span><input id="epn" value={f.payoutNumber} onChange={set('payoutNumber')} placeholder="6 70 00 00 00" /></label>
-      </div>
+      <p className="muted small">Tes retraits se font ensuite depuis ton portefeuille, avec le numéro de ton choix.</p>
       {err && <p className="err" role="alert">{err}</p>}
       <button className="btn buy" type="submit" disabled={busy}>{e ? 'Enregistrer' : 'Créer l’événement'}</button>
       {e && <button className="btn ghost" type="button" onClick={() => onDone(e.id)}>Annuler</button>}

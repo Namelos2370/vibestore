@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useDb, contestState, contestCandidates, contestMoney, contestCommission, approveContest, rejectContest, closeContest, deleteContest, setContestCommission, recordContestPayout, updateSettings, contestsOn, fcfa, PAYOUT_METHODS } from '../lib/store'
+import { useDb, setContestPhase, CONTEST_PHASES, contestState, contestCandidates, contestMoney, contestCommission, approveContest, rejectContest, closeContest, deleteContest, setContestCommission, recordContestPayout, updateSettings, contestsOn, fcfa, PAYOUT_METHODS } from '../lib/store'
 import { Empty } from '../components/ui'
 import { stateLabel, fmtDate } from '../components/contest'
 
@@ -23,15 +23,14 @@ function Row({ admin, c }) {
       </div>
       {open && (
         <div className="stack">
-          <p className="muted small">Organisateur : {owner ? `${owner.name} (${owner.email})` : c.ownerId} · Prix du vote {fcfa(c.votePrice)} · {fmtDate(c.start)} → {fmtDate(c.end)}<br />Versement : {(PAYOUT_METHODS.find(([k]) => k === priv.payoutMethod) || [])[1] || '—'} {priv.payoutNumber || '(non renseigné)'}</p>
+          <p className="muted small">Organisateur : {owner ? `${owner.name} (${owner.email})` : c.ownerId} · Prix du vote {fcfa(c.votePrice)} · Phase : {(CONTEST_PHASES.find(([k]) => k === c.phase) || [])[1]}<br />Versement : {(PAYOUT_METHODS.find(([k]) => k === priv.payoutMethod) || [])[1] || '—'} {priv.payoutNumber || '(non renseigné)'}</p>
           <Link className="small" to={`/concours/${c.id}`}>Voir la page publique</Link>
           {err && <p className="err" role="alert">{err}</p>}
           <div className="row wrap">
             {c.status === 'pending' && <button className="btn buy small" type="button" onClick={run(() => approveContest(admin, c.id))}>Valider et ouvrir</button>}
             {c.status === 'pending' && <button className="btn ghost small danger" type="button" onClick={run(async () => { const r = window.prompt('Motif du refus (visible par l’organisateur) :'); if (r != null) await rejectContest(admin, c.id, r) })}>Refuser</button>}
             {c.status === 'live' && <button className="btn ghost small danger" type="button" onClick={run(async () => { const r = window.prompt('Motif de la suspension (visible par l’organisateur) :'); if (r != null) await rejectContest(admin, c.id, r) })}>Suspendre</button>}
-            {c.status === 'live' && <button className="btn ghost small" type="button" onClick={run(() => window.confirm('Clôturer les votes maintenant ?') && closeContest(admin, c.id))}>Clôturer</button>}
-            {c.status === 'closed' && <button className="btn ghost small" type="button" onClick={run(() => approveContest(admin, c.id))}>Rouvrir</button>}
+            {(c.status === 'live' || c.status === 'closed') && <label className="field"><span>Phase</span><select value={c.phase} onChange={(e) => run(() => setContestPhase(admin, c.id, e.target.value))()}>{CONTEST_PHASES.map(([k, lab]) => <option key={k} value={k}>{lab}</option>)}</select></label>}
             <button className="btn ghost small danger" type="button" onClick={() => window.confirm('Supprimer ce concours, ses candidats et ses votes ?') && run(() => deleteContest(admin, c.id))()}>Supprimer</button>
           </div>
           <div className="stats">

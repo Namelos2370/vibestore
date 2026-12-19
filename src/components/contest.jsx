@@ -16,7 +16,7 @@ export function Pic({ path, name, className = 'cpic' }) {
   return u ? <img className={className} src={u} alt={name ? `Photo : ${name}` : ''} loading="lazy" /> : <span className={className + ' ph'} aria-hidden="true">{(name || '?').trim().charAt(0).toUpperCase()}</span>
 }
 
-export const stateLabel = (c, st) => (st === 'closed' ? 'Terminé' : st === 'soon' ? 'Bientôt' : st === 'live' ? 'Votes ouverts' : st === 'pending' ? 'En attente de validation' : st === 'rejected' ? 'Refusé' : 'Brouillon')
+export const stateLabel = (c, st) => (st === 'closed' ? 'Terminé' : st === 'registration' ? 'Inscriptions ouvertes' : st === 'results' ? 'Résultats' : st === 'soon' ? 'Bientôt' : st === 'live' ? 'Votes ouverts' : st === 'pending' ? 'En attente de validation' : st === 'rejected' ? 'Refusé' : 'Brouillon')
 
 export function PriceTag({ c }) { return <span className="muted small">{fcfa(c.votePrice)} le vote</span> }
 

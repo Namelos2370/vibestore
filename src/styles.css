@@ -648,3 +648,9 @@ main section,main .card{min-width:0;max-width:100%}
 .mstats small{color:var(--muted,#A59FC0)}
 .mediaswitch button{font:inherit}
 .views{display:inline-flex;align-items:center;gap:4px;font-size:.85rem;color:var(--muted,#A59FC0);margin-left:8px}
+.phases{display:flex;gap:6px;list-style:none;padding:0;margin:8px 0 14px;flex-wrap:wrap}
+.phases li{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;border:1px solid var(--line);font-size:.85rem;color:var(--muted,#A59FC0)}
+.phases li span{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--surface2);font-size:.75rem}
+.phases li.done{color:var(--good,#34D399)}
+.phases li.now{border-color:var(--violet);color:#fff;background:var(--violet)}
+.phases li.now span{background:#fff;color:var(--violet)}
