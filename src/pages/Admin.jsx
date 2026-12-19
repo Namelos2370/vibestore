@@ -378,7 +378,8 @@ function PromoManager({ admin, db }) {
 
 const ADMIN_GROUPS = [
   { id: 'pilotage', label: 'Aperçu', tabs: [['apercu', 'Aperçu']] },
-  { id: 'catalogue', label: 'Catalogue', tabs: [['artistes', 'Artistes'], ['sons', 'Sons'], ['clips', 'Clips'], ['promos', 'Publicités']] },
+  { id: 'artistes', label: 'Artistes', tabs: [['artistes', 'Artistes']] },
+  { id: 'catalogue', label: 'Catalogue', tabs: [['sons', 'Sons'], ['clips', 'Clips'], ['promos', 'Publicités']] },
   { id: 'concours', label: 'Concours', tabs: [['concours', 'Concours']] },
   { id: 'billetterie', label: 'Billetterie', tabs: [['billetterie', 'Billetterie']] },
   { id: 'communaute', label: 'Membres', tabs: [['inscrits', 'Inscrits'], ['demandes', 'Demandes'], ['annonces', 'Annonces']] },
