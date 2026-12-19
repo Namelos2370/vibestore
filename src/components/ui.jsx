@@ -158,6 +158,7 @@ export function ClipActions({ t }) {
       <button type="button" className={'lsbtn' + (liked ? ' on' : '')} aria-pressed={liked} aria-label={liked ? 'Retirer le j’aime' : 'J’aime'} onClick={async () => { try { await toggleLike(t.id) } catch (e) { say(e.message) } }}>
         <Icon name="heart" size={20} fill={liked} /><span>{likeCount(db, t.id)}</span>
       </button>
+      <span className="views" title="Vues"><Icon name="play" size={14} /> {new Intl.NumberFormat('fr-FR').format(t.plays || 0)} vue{(t.plays || 0) > 1 ? 's' : ''}</span>
       <button type="button" className="lsbtn" aria-label="Commentaires" onClick={() => nav('/decouvrir?c=' + t.id + '&com=1')}>
         <Icon name="comment" size={20} /><span>{commentCount(db, t.id)}</span>
       </button>

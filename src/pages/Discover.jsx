@@ -197,7 +197,7 @@ export default function Discover() {
               <div className="cfinfo">
                 <b className="cfartist"><ArtistNames t={t} />{t.artist.verified && <Verified />}</b>
                 {t.caption && <p className={'cfcap' + (more === t.id ? ' open' : '')} onClick={() => long && setMore(more === t.id ? null : t.id)}>{t.caption}{long && more !== t.id && <span className="cfmore"> … plus</span>}</p>}
-                <span className="cftitle">{t.title}</span>
+                <span className="cftitle">{t.title} · {new Intl.NumberFormat('fr-FR').format(t.plays || 0)} vue{(t.plays || 0) > 1 ? 's' : ''}</span>
                 {price > 0 && !owns(db, user, { type: 'track', id: t.id }) && <div className="cfbuy"><AddButton type="track" id={t.id} price={price} /><span className="small">{fcfa(price)}</span></div>}
               </div>
               {open === t.id && <Comments t={t} user={user} isAdmin={user && user.role === 'admin'} onClose={() => setOpen(null)} />}

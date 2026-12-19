@@ -640,3 +640,11 @@ main section,main .card{min-width:0;max-width:100%}
 .clipacts .lsbtn{font-size:.85rem}
 .clipacts .lsbtn span{display:inline}
 .clipby{font-size:.9rem;color:var(--muted,#A59FC0)}
+.tblwrap{overflow-x:auto;margin-top:12px}
+.mstats{width:100%;border-collapse:collapse;font-size:.9rem}
+.mstats th,.mstats td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--line)}
+.mstats th:first-child,.mstats td:first-child{text-align:left;min-width:120px}
+.mstats th{color:var(--muted,#A59FC0);font-weight:600;font-size:.8rem}
+.mstats small{color:var(--muted,#A59FC0)}
+.mediaswitch button{font:inherit}
+.views{display:inline-flex;align-items:center;gap:4px;font-size:.85rem;color:var(--muted,#A59FC0);margin-left:8px}

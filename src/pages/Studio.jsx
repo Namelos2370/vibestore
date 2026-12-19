@@ -1,3 +1,4 @@
+import MediaStats from '../components/MediaStats'
 import { usePageMeta } from '../lib/seo'
 import { useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
@@ -94,6 +95,8 @@ export default function Studio() {
         <div className="stat"><span>Ventes</span><b>{sales.length}</b></div>
         <div className="stat"><span>Chiffre d’affaires</span><b>{fcfa(bal.gross)}</b></div>
       </div>
+
+      <MediaStats db={db} tracks={tracks} />
 
       <section className="panel">
         <h2>Ta page publique</h2>

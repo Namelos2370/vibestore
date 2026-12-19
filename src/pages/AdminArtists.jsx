@@ -1,3 +1,4 @@
+import MediaStats from '../components/MediaStats'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -91,6 +92,7 @@ export function ArtistSheet({ admin, artist: a, onClose }) {
         <div className="stat hi"><span>Reste dû à l’artiste</span><b>{fcfa(bal.due)}</b></div>
       </div>
       <Bars data={series} />
+      <MediaStats db={db} tracks={tracks} />
       <div className="stats">
         <div className="stat"><span>Sons</span><b>{tracks.filter((t) => !isClip(t)).length}</b></div>
         <div className="stat"><span>Clips</span><b>{tracks.filter(isClip).length}</b></div>

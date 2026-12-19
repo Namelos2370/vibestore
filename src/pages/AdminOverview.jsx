@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { catalog, fcfa, likeCount, currentCommission, livePayments, isClip, purchaseMedia } from '../lib/store'
+import MediaStats from '../components/MediaStats'
 import { Icon, Verified } from '../components/Icon'
 
 const DAY = 86400000
@@ -128,6 +129,7 @@ export default function AdminOverview({ db, go }) {
         <Kpi label="Clips en ligne" value={clips.titles} />
         <Kpi label="Auditeurs inscrits" value={v.totalMembers} />
       </div>
+      <MediaStats db={db} showArtist tracks={db.tracks.map((t) => ({ ...t, artist: db.artists.find((a) => a.id === t.artistId) }))} />
       <p className="muted small">Commission appliquée aujourd’hui : {currentCommission(db)} %. Les écoutes et j’aime sont des totaux ; les ventes suivent la période choisie.</p>
 
       <section className="panel">
