@@ -20,7 +20,7 @@ export default function Clips() {
     <>
       <h1 className="h1">Clips</h1>
       <MediaSwitch />
-      <p className="muted">Les clips des artistes. Écoute gratuitement un extrait de 30 s, puis achète le clip pour le regarder en entier et le télécharger.</p>
+      <p className="muted">Les clips des artistes. Regarde gratuitement un extrait de 30 s, puis achète le clip pour le voir en entier et le télécharger.</p>
       <label className="field">
         <span>Rechercher un clip ou un artiste</span>
         <input id="search" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ex. nom du clip, artiste…" />

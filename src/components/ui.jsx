@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { useApp } from '../lib/AppContext'
-import { useDb, useUser, owns, fcfa, mmss, coverUrl, purchasesOn, isClip, isFeatured, featsOf } from '../lib/store'
+import { useDb, useUser, owns, fcfa, mmss, coverUrl, purchasesOn, isClip, isFeatured, featsOf, clipPreviewUrl } from '../lib/store'
 import { Icon, Verified } from './Icon'
 
 /** Nom de l'artiste principal puis « feat. » et les artistes invités, chacun avec son lien. */
@@ -115,13 +115,25 @@ export const MediaSwitch = MusicTabs
 
 /** Carte d'un clip : affiche de la sortie, extrait de 30 s à l'écoute, achat. */
 export function ClipCard({ t }) {
-  const { track, playing, play } = useApp()
+  const { track, playing, play, clipView } = useApp()
   const feat = isFeatured(useDb(), t.id)
   const on = track && track.id === t.id
+  // Aperçu vidéo : se lance tout seul (sans le son) dès que la carte est bien visible ; un appui ouvre le clip avec le son.
+  const src = clipPreviewUrl(t)
+  const vref = useRef(null)
+  useEffect(() => {
+    const v = vref.current
+    if (!v || !src) return
+    if (clipView) { v.pause(); return }
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting && e.intersectionRatio >= 0.6) v.play().catch(() => {}); else v.pause() }, { threshold: [0, 0.6] })
+    io.observe(v)
+    return () => io.disconnect()
+  }, [src, clipView])
   return (
     <article className={'clipcard' + (on ? ' on' : '')}>
-      <button className="clipart" type="button" onClick={() => play(t)} aria-label={(on && playing ? 'Pause ' : 'Écouter l’extrait de ') + t.title}>
+      <button className={'clipart' + (src ? ' hasvid' : '')} type="button" onClick={() => play(t)} aria-label={(src ? 'Regarder le clip ' : on && playing ? 'Pause ' : 'Écouter l’extrait de ') + t.title}>
         <Cover album={t.album} />
+        {src && <video ref={vref} className="clipvid" src={src} muted loop playsInline preload="metadata" poster={coverUrl(t.album?.coverPath) || undefined} />}
         <span className="clipplay"><Icon name={on && playing ? 'pause' : 'play'} size={22} /></span>
         <span className="cliptag">{feat ? 'À l’affiche · ' : 'Clip · '}{mmss(t.duration)}</span>
       </button>

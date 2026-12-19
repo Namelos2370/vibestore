@@ -560,3 +560,6 @@ textarea{width:100%;font:inherit;color:inherit;background:var(--surface);border:
 .rphoto b{font:800 30px var(--head,inherit);color:#fff}
 .rname{font:700 13px var(--body);line-height:1.2;max-width:100%;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .round small{color:var(--muted);font-size:11px}
+.clipvid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+.clipart.hasvid .clipplay{inset:auto 10px 10px auto;margin:0;width:40px;height:40px}
+.clipart.hasvid .cliptag{bottom:auto;top:10px}
