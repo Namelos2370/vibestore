@@ -175,6 +175,14 @@ export function signOut() {
   localStorage.removeItem(SESSION); save()
 }
 
+/** Artistes en featuring : sans doublon et sans l'artiste principal. */
+export const cleanFeats = (ids, mainId) => [...new Set((ids || []).filter((x) => x && x !== mainId))]
+
+/** Artistes en featuring d'un titre déjà enrichi par catalog(). */
+export const featsOf = (t) => ((t && t.feats) || []).filter((a) => a && a.id !== t.artistId)
+/** « Gabriel feat. MG4, Ryuk kenzo » en texte simple (lecteur, partage, recherche). */
+export const artistLine = (t) => (t.artist ? t.artist.name : '') + (featsOf(t).length ? ' feat. ' + featsOf(t).map((a) => a.name).join(', ') : '')
+
 /* ---------- Lecture du catalogue ---------- */
 export const approvedArtist = (a) => a && a.status === 'approved'
 export function catalog(d) {
@@ -185,7 +193,7 @@ export function catalog(d) {
   const albumById = Object.fromEntries(albums.map((a) => [a.id, a]))
   const tracks = d.tracks
     .filter((t) => t.status === 'approved' && albumById[t.albumId])
-    .map((t) => ({ ...t, album: albumById[t.albumId], artist: artistById[t.artistId] }))
+    .map((t) => ({ ...t, album: albumById[t.albumId], artist: artistById[t.artistId], feats: (t.featIds || []).map((id) => artistById[id]).filter(approvedArtist) }))
   const clips = tracks.filter(isClip)
   const sounds = tracks.filter((t) => !isClip(t))
   // une sortie est « de sons » si elle contient au moins un son, « de clips » si tous ses titres sont des clips
@@ -304,7 +312,7 @@ export function createRelease(admin, { artistId, title, kind, albumPrice, color,
     db.tracks.push({
       id: uid('t-'), albumId: alId, artistId: artist.id, title: t.title.trim(),
       duration: Number(t.duration) || 180, price: Number(t.price), seed: Math.floor(Math.random() * 90) + 10 + i,
-      audioName: t.audioName || (media === 'clip' ? 'clip.mp4' : ''), media: media === 'clip' ? 'clip' : 'sound', lyrics: media === 'clip' ? '' : t.lyrics || '', status: 'approved', plays: 0,
+      audioName: t.audioName || (media === 'clip' ? 'clip.mp4' : ''), featIds: cleanFeats(t.featIds, artist.id), media: media === 'clip' ? 'clip' : 'sound', lyrics: media === 'clip' ? '' : t.lyrics || '', status: 'approved', plays: 0,
     })
   )
   addNotification({ title: `Nouvelle sortie : ${title.trim()}`, body: artist.name, url: `/sortie/${alId}` })
@@ -353,7 +361,7 @@ const must = ({ data, error }) => { if (error) throw new Error(frError(error.mes
 
 const mapArtist = (a) => ({ photoPath: a.photo_path || '', city: a.city || '', links: a.links || {}, verified: !!a.verified, id: a.id, userId: a.user_id, name: a.name, genre: a.genre, bio: a.bio, status: a.status, account: a.account, createdAt: ms(a.created_at) })
 const mapAlbum = (r) => ({ coverPath: r.cover_path, videoUrl: r.video_url || '', id: r.id, artistId: r.artist_id, title: r.title, kind: r.kind, color: r.color, price: r.price, status: r.status, createdAt: ms(r.created_at) })
-const mapTrack = (t) => ({ media: t.media === 'clip' ? 'clip' : 'sound', lyrics: t.lyrics || '', id: t.id, albumId: t.release_id, artistId: t.artist_id, title: t.title, duration: t.duration, price: t.price, seed: t.seed, audioName: t.audio_name, audioPath: t.audio_path, previewPath: t.preview_path, status: t.status, plays: t.plays })
+const mapTrack = (t) => ({ media: t.media === 'clip' ? 'clip' : 'sound', lyrics: t.lyrics || '', id: t.id, albumId: t.release_id, artistId: t.artist_id, title: t.title, duration: t.duration, price: t.price, seed: t.seed, audioName: t.audio_name, audioPath: t.audio_path, previewPath: t.preview_path, status: t.status, plays: t.plays, featIds: Array.isArray(t.feat_ids) ? t.feat_ids : [] })
 const mapPurchase = (p) => ({ id: p.id, userId: p.user_id, itemType: p.item_type === 'release' ? 'album' : 'track', itemId: p.item_id, artistId: p.artist_id, amount: p.amount, commissionPct: Number(p.commission_pct), method: p.method, status: p.status || 'paid', at: ms(p.created_at) })
 const mapSettings = (s) => ({
   commissionPct: Number(s.commission_pct), promoCommissionPct: Number(s.promo_commission_pct), promoMonths: s.promo_months,
@@ -582,7 +590,7 @@ async function remoteCreateRelease(admin, { artistId, title, kind, albumPrice, c
   const prepared = []
   for (const t of final) {
     const id = crypto.randomUUID()
-    const row = { id, media: media === 'clip' ? 'clip' : 'sound', title: t.title.trim(), price: Number(t.price), duration: Number(t.duration) || 180, audio_name: t.audioName || '', lyrics: media === 'clip' ? '' : t.lyrics || '', audio_path: null, preview_path: null }
+    const row = { id, media: media === 'clip' ? 'clip' : 'sound', title: t.title.trim(), price: Number(t.price), duration: Number(t.duration) || 180, audio_name: t.audioName || '', lyrics: media === 'clip' ? '' : t.lyrics || '', feat_ids: cleanFeats(t.featIds, artistId), audio_path: null, preview_path: null }
     if (t.file) {
       const { duration, preview } = await analyseAudio(t.file)
       const ext = (t.file.name.split('.').pop() || 'mp3').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp3'
@@ -707,13 +715,15 @@ export async function updateRelease(admin, id, { title, price, color, status, vi
   if (move) db.tracks.filter((t) => t.albumId === id).forEach((t) => { t.artistId = artistId })
   save()
 }
-export async function updateTrack(admin, id, { title, price, status, lyrics }) {
+export async function updateTrack(admin, id, { title, price, status, lyrics, featIds }) {
   requireAdmin(admin)
   if (!(title || '').trim()) throw new Error('Le titre ne peut pas être vide.')
   checkPrice(price, 'par titre')
   const row = { title: title.trim(), price: Number(price), status: cleanStatus(status), lyrics: lyrics || '' }
+  if (featIds !== undefined) { const cur = db.tracks.find((t) => t.id === id); row.feat_ids = cleanFeats(featIds, cur && cur.artistId) }
   if (REMOTE) { must(await supabase.from('tracks').update(row).eq('id', id).select()); return refresh() }
-  Object.assign(db.tracks.find((t) => t.id === id), row); save()
+  const { feat_ids, ...local } = row
+  Object.assign(db.tracks.find((t) => t.id === id), local, feat_ids ? { featIds: feat_ids } : {}); save()
 }
 const SOLD = 'Des ventes existent : masque-le plutôt que de le supprimer, pour que les acheteurs gardent leur musique.'
 /** Chemin d'un fichier du stockage à partir de son adresse publique (null si c'est un lien externe, comme YouTube). */

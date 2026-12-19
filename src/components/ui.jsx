@@ -1,8 +1,19 @@
 import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { useApp } from '../lib/AppContext'
-import { useDb, useUser, owns, fcfa, mmss, coverUrl, purchasesOn, isClip, isFeatured } from '../lib/store'
+import { useDb, useUser, owns, fcfa, mmss, coverUrl, purchasesOn, isClip, isFeatured, featsOf } from '../lib/store'
 import { Icon, Verified } from './Icon'
+
+/** Nom de l'artiste principal puis « feat. » et les artistes invités, chacun avec son lien. */
+export function ArtistNames({ t }) {
+  const f = featsOf(t)
+  return (
+    <>
+      <Link to={`/artiste/${t.artist.id}`}>{t.artist.name}</Link>
+      {f.length > 0 && <> feat. {f.map((a, i) => <span key={a.id}>{i > 0 && ', '}<Link to={`/artiste/${a.id}`}>{a.name}</Link></span>)}</>}
+    </>
+  )
+}
 
 export function Cover({ album, size }) {
   const c = album?.color || '#8B5CF6'
@@ -41,7 +52,7 @@ export function TrackRow({ t, showArtist = true }) {
       <div className="tmeta">
         <b>{t.title}{isClip(t) && <span className="badge clip" title="Titre disponible en clip vidéo">Clip</span>}</b>
         <span>
-          {showArtist && <Link to={`/artiste/${t.artist.id}`}>{t.artist.name}</Link>}
+          {showArtist && <ArtistNames t={t} />}
           {showArtist && ' · '}
           <Link to={`/sortie/${t.album.id}`}>{t.album.title}</Link>
         </span>
@@ -116,7 +127,7 @@ export function ClipCard({ t }) {
       </button>
       <div className="clipbody">
         <b>{t.title}</b>
-        <Link to={`/artiste/${t.artist.id}`}>{t.artist.name}</Link>
+        <span className="clipby"><ArtistNames t={t} /></span>
         <AddButton type="track" id={t.id} price={t.price} />
       </div>
     </article>

@@ -11,7 +11,24 @@ import { trackAudioUrl, announce } from '../lib/store'
 import { mmss } from '../lib/store'
 
 const COLORS = ['#8B5CF6', '#22D3C5', '#F472B6', '#F59E0B', '#60A5FA']
-const emptyRow = () => ({ title: '', price: 1000, duration: 200, audioName: '', file: null, lyrics: '' })
+const emptyRow = () => ({ title: '', price: 1000, duration: 200, audioName: '', file: null, lyrics: '', featIds: [] })
+
+/** Choix des artistes en featuring sur un titre (musique ou clip) : un bouton par artiste, hors artiste principal. */
+function FeatPicker({ artists, mainId, value, onChange }) {
+  const list = artists.filter((a) => a.id !== mainId)
+  if (list.length === 0) return null
+  const on = (id) => value.includes(id)
+  return (
+    <div className="field" style={{ flexBasis: '100%' }}>
+      <span>Featuring (facultatif) : artistes présents sur ce titre</span>
+      <div className="row wrap" style={{ gap: 6 }}>
+        {list.map((a) => (
+          <button key={a.id} type="button" aria-pressed={on(a.id)} className={'btn small ' + (on(a.id) ? 'buy' : 'ghost')} onClick={() => onChange(on(a.id) ? value.filter((x) => x !== a.id) : [...value, a.id])}>{on(a.id) ? '✓ ' : ''}{a.name}</button>
+        ))}
+      </div>
+    </div>
+  )
+}
 
 function ArtistForm({ admin }) {
   const [f, setF] = useState({ name: '', contact: '', genre: '', bio: '' })
@@ -138,6 +155,7 @@ function ReleaseForm({ admin, artists, preset, media = 'sound' }) {
           <label className="field grow2"><span>{clip ? 'Fichier vidéo du clip (MP4, 50 Mo max)' : 'Fichier audio (MP3, M4A ou WAV)'}{r.audioName ? ` : ${r.audioName}` : ''}</span>
             <input id={'ta' + i} type="file" accept={clip ? 'video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm' : 'audio/*,.mp3,.m4a,.wav'} onChange={pickAudio(i)} />
           </label>
+          <FeatPicker artists={artists} mainId={artistId || preset} value={r.featIds || []} onChange={(v) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, featIds: v } : x)))} />
           {!clip && <div className="grow2" style={{ flexBasis: '100%' }}>
             <LyricsEditor value={r.lyrics} onChange={(v) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, lyrics: v } : x)))}
               getSrc={async () => (r.file ? URL.createObjectURL(r.file) : null)} />
@@ -248,6 +266,7 @@ function CatalogManager({ admin, onSheet, mode = 'artists' }) {
                               <div className="row wrap">
                                 <label className="field grow2"><span>Titre</span>{field('title')}</label>
                                 <label className="field"><span>Prix (min. {db.settings.minPrice})</span>{field('price', { type: 'number', min: db.settings.minPrice, step: 100 })}</label>
+                                <FeatPicker artists={db.artists} mainId={t.artistId} value={edit.f.featIds || []} onChange={(v) => setEdit({ ...edit, f: { ...edit.f, featIds: v } })} />
                                 {!isClip(t) && <div style={{ flexBasis: '100%' }}>
                                   <LyricsEditor value={edit.f.lyrics || ''} onChange={(v) => setEdit({ ...edit, f: { ...edit.f, lyrics: v } })} getSrc={() => trackAudioUrl({ ...t, artist: a }, 'full')} />
                                 </div>}
@@ -256,8 +275,8 @@ function CatalogManager({ admin, onSheet, mode = 'artists' }) {
                               </div>
                             ) : (
                               <div className="row wrap mrow">
-                                <div className="tmeta grow"><span>{t.title}{hidden(t) && <span className="badge"> Masqué</span>} · {fcfa(t.price)} · {mmss(t.duration)}{t.audioPath ? '' : isClip(t) ? ' · clip de test' : ' · son de test'}{t.lyrics ? ' · paroles' : ''}</span></div>
-                                <button className="btn small ghost" type="button" onClick={() => setEdit({ kind: 'track', id: t.id, f: { title: t.title, price: t.price, lyrics: t.lyrics || '' } })}>Modifier</button>
+                                <div className="tmeta grow"><span>{t.title}{(t.featIds || []).length > 0 && ' (feat. ' + t.featIds.map((id) => db.artists.find((x) => x.id === id)?.name).filter(Boolean).join(', ') + ')'}{hidden(t) && <span className="badge"> Masqué</span>} · {fcfa(t.price)} · {mmss(t.duration)}{t.audioPath ? '' : isClip(t) ? ' · clip de test' : ' · son de test'}{t.lyrics ? ' · paroles' : ''}</span></div>
+                                <button className="btn small ghost" type="button" onClick={() => setEdit({ kind: 'track', id: t.id, f: { title: t.title, price: t.price, lyrics: t.lyrics || '', featIds: t.featIds || [] } })}>Modifier</button>
                                 <button className="btn small ghost" type="button" onClick={() => run(() => updateTrack(admin, t.id, { title: t.title, price: t.price, status: st(t), lyrics: t.lyrics }))}>{hidden(t) ? 'Réafficher' : 'Masquer'}</button>
                                 <button className="btn small ghost danger" type="button" onClick={() => ask(`Supprimer « ${t.title} » définitivement, avec son fichier et son annonce ?`) && run(() => deleteTrack(admin, t.id))}>Supprimer</button>
                               </div>

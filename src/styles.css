@@ -543,3 +543,4 @@ textarea{width:100%;font:inherit;color:inherit;background:var(--surface);border:
 .scanres { display: grid; gap: 2px; padding: 16px; border-radius: 12px; margin-top: 12px; font-size: 18px; text-align: center; color: #fff; }
 .scanres.ok { background: #0E7A4B; }
 .scanres.bad { background: #C21E3A; }
+.clipby a{color:inherit}

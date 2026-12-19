@@ -2,7 +2,7 @@ import { usePageMeta } from '../lib/seo'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../lib/AppContext'
-import { useDb, useUser, catalog, checkout, owns, fcfa, purchasesOn, livePayments, payLive } from '../lib/store'
+import { useDb, useUser, catalog, checkout, owns, fcfa, purchasesOn, livePayments, payLive, artistLine } from '../lib/store'
 import { Empty } from '../components/ui'
 
 export default function Cart() {
@@ -24,7 +24,7 @@ export default function Cart() {
   const lines = cart
     .map((c) => {
       const src = c.type === 'album' ? albums.find((a) => a.id === c.id) : tracks.find((t) => t.id === c.id)
-      return src ? { ...c, title: src.title, by: src.artist.name, price: src.price } : null
+      return src ? { ...c, title: src.title, by: artistLine(src), price: src.price } : null
     })
     .filter(Boolean)
   const total = lines.reduce((s, l) => s + l.price, 0)

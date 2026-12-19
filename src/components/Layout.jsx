@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useApp } from '../lib/AppContext'
-import { autoPush, catalog, featuredFirst, owns, useDb, useUser, useUnread, signOut, openRequests, purchasesOn, contestsOn, ticketsOn, trialDaysLeft, mmss, PREVIEW_SECONDS, fcfa } from '../lib/store'
+import { autoPush, catalog, featuredFirst, owns, useDb, useUser, useUnread, signOut, openRequests, purchasesOn, contestsOn, ticketsOn, trialDaysLeft, mmss, PREVIEW_SECONDS, fcfa, artistLine } from '../lib/store'
 import { AddButton, Cover } from './ui'
 import InstallPrompt from './InstallPrompt'
 import { PoweredBy } from './BlueEnergy'
@@ -153,7 +153,7 @@ function Player() {
         {track ? <Cover album={track.album} size={44} /> : <div className="cover mini" />}
         <div className="pinfo">
           <b>{track ? track.title : 'Choisis un titre'}</b>
-          <span>{track ? `${track.artist.name} · ${mode === 'preview' ? 'Aperçu 30 s' : 'Écoute complète'}` : user ? `Essai gratuit : ${trialDaysLeft(user)} jour(s) restant(s)` : 'Extrait gratuit de 30 s sur chaque titre'}</span>
+          <span>{track ? `${artistLine(track)} · ${mode === 'preview' ? 'Aperçu 30 s' : 'Écoute complète'}` : user ? `Essai gratuit : ${trialDaysLeft(user)} jour(s) restant(s)` : 'Extrait gratuit de 30 s sur chaque titre'}</span>
           <input
             type="range" min="0" max={total || 1} step="0.1" value={Math.min(pos, total || 1)} disabled={!track}
             onChange={(e) => seek(Number(e.target.value))} aria-label="Position de lecture"

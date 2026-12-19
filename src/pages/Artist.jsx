@@ -12,9 +12,11 @@ export default function Artist() {
   usePageMeta(a ? { title: a.name, description: `Écoute et achète la musique de ${a.name} sur VibeStore.` } : { title: 'Artiste introuvable', noindex: true })
   if (!a) return <Empty>Artiste introuvable. <Link to="/explorer">Retour au catalogue</Link></Empty>
   const als = albums.filter((x) => x.artistId === a.id)
-  const ts = tracks.filter((t) => t.artistId === a.id)
-  const cs = allClips.filter((t) => t.artistId === a.id)
-  const all = allTracks.filter((t) => t.artistId === a.id)
+  // titres de l'artiste, y compris ceux où il est en featuring
+  const mine = (t) => t.artistId === a.id || (t.featIds || []).includes(a.id)
+  const ts = tracks.filter(mine)
+  const cs = allClips.filter(mine)
+  const all = allTracks.filter(mine)
   return (
     <>
       <span className="eyebrow">Artiste{a.city ? ` · ${a.city}` : ''}{a.genre ? ` · ${a.genre}` : ''}</span>

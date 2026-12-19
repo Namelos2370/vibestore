@@ -1,7 +1,7 @@
 import { usePageMeta } from '../lib/seo'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useDb, catalog, likeCount } from '../lib/store'
+import { useDb, catalog, likeCount, artistLine } from '../lib/store'
 import { AlbumCard, TrackRow, Empty, MediaSwitch } from '../components/ui'
 import { Icon, Verified } from '../components/Icon'
 
@@ -20,7 +20,7 @@ export default function Explore() {
   const artistScore = (a) => stats[a.id]?.score || 0
   const albumScore = (al) => tracks.filter((t) => t.albumId === al.id).reduce((n, t) => n + score(t), 0)
   const f = useMemo(() => ({
-    tracks: tracks.filter((t) => !s || (t.title + ' ' + t.artist.name + ' ' + t.album.title).toLowerCase().includes(s)),
+    tracks: tracks.filter((t) => !s || (t.title + ' ' + artistLine(t) + ' ' + t.album.title).toLowerCase().includes(s)),
     albums: albums.filter((a) => !s || (a.title + ' ' + a.artist.name).toLowerCase().includes(s)),
     artists: artists.filter((a) => !s || a.name.toLowerCase().includes(s)),
   }), [s, tracks, albums, artists])

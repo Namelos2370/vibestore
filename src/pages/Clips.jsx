@@ -1,6 +1,6 @@
 import { usePageMeta } from '../lib/seo'
 import { useMemo, useState } from 'react'
-import { useDb, catalog, likeCount, activePromos, trackPromoView, featuredFirst } from '../lib/store'
+import { useDb, catalog, likeCount, activePromos, trackPromoView, featuredFirst, artistLine } from '../lib/store'
 import { ClipCard, Empty, MediaSwitch, PromoCard } from '../components/ui'
 
 // Espace des clips : séparé des sons (page Explorer).
@@ -11,7 +11,7 @@ export default function Clips() {
   const [q, setQ] = useState('')
   const s = q.trim().toLowerCase()
   const score = (t) => (t.plays || 0) + 3 * likeCount(db, t.id)
-  const list = useMemo(() => clips.filter((t) => !s || (t.title + ' ' + t.artist.name).toLowerCase().includes(s)), [clips, s])
+  const list = useMemo(() => clips.filter((t) => !s || (t.title + ' ' + artistLine(t)).toLowerCase().includes(s)), [clips, s])
   const promos = activePromos(db)
   const withPromos = (arr) => { if (s || !promos.length) return arr.map((t) => ({ t })); const o = []; let k = 0; arr.forEach((t, i) => { o.push({ t }); if ((i + 1) % 4 === 0) o.push({ p: promos[k++ % promos.length] }) }); if (arr.length && arr.length < 4) o.push({ p: promos[0] }); return o }
   const popular = featuredFirst(db, [...list].sort((a, b) => score(b) - score(a)))

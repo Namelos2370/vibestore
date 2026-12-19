@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { pruneFavs } from './favs'
-import { useDb, useUser, pruneGuestLikes, listenRight, countPlay, trackAudioUrl, coverUrl, PREVIEW_SECONDS } from './store'
+import { useDb, useUser, pruneGuestLikes, listenRight, countPlay, trackAudioUrl, coverUrl, PREVIEW_SECONDS, artistLine } from './store'
 
 const Ctx = createContext(null)
 export const useApp = () => useContext(Ctx)
@@ -77,7 +77,7 @@ export function AppProvider({ children }) {
       if ('mediaSession' in navigator && window.MediaMetadata) {
         const img = coverUrl(t.album?.coverPath)
         navigator.mediaSession.metadata = new window.MediaMetadata({
-          title: t.title, artist: t.artist?.name || 'VibeStore', album: t.album?.title || '',
+          title: t.title, artist: t.artist ? artistLine(t) : 'VibeStore', album: t.album?.title || '',
           artwork: [{ src: img || '/icon-512.png', sizes: '512x512', type: img ? 'image/jpeg' : 'image/png' }],
         })
         navigator.mediaSession.setActionHandler('play', () => { a.play(); setPlaying(true) })

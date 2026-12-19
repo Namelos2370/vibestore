@@ -2,8 +2,8 @@ import { usePageMeta } from '../lib/seo'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../lib/AppContext'
-import { useDb, useUser, catalog, listenRight, activePromos, trackPromoView, mmss, PREVIEW_SECONDS, myLikes, likeCount, toggleLike } from '../lib/store'
-import { AddButton, Cover, Empty, Clip, PromoMedia, PromoTag, PromoCta } from '../components/ui'
+import { useDb, useUser, catalog, listenRight, activePromos, trackPromoView, mmss, PREVIEW_SECONDS, myLikes, likeCount, toggleLike, artistLine } from '../lib/store'
+import { ArtistNames, AddButton, Cover, Empty, Clip, PromoMedia, PromoTag, PromoCta } from '../components/ui'
 import { parseLyrics, currentLine } from '../lib/lyrics'
 import { Icon, Verified } from '../components/Icon'
 
@@ -93,7 +93,7 @@ export default function Discover() {
 
   async function share(t) {
     const url = `${window.location.origin}/sortie/${t.album.id}`
-    const text = `Écoute « ${t.title} » de ${t.artist.name} sur VibeStore`
+    const text = `Écoute « ${t.title} » de ${artistLine(t)} sur VibeStore`
     try {
       if (navigator.share) { await navigator.share({ title: t.title, text, url }); return }
       await navigator.clipboard.writeText(`${text} ${url}`)
@@ -131,7 +131,7 @@ export default function Discover() {
             <div className={'slidecover' + (on && playing ? ' live' : '')}><Cover album={t.album} /></div>
             <div className="slidemeta">
               <h2>{t.title}</h2>
-              <p><Link to={`/artiste/${t.artist.id}`}>{t.artist.name}</Link>{t.artist.verified && <Verified />} · <Link to={`/sortie/${t.album.id}`}>{t.album.title}</Link></p>
+              <p><ArtistNames t={t} />{t.artist.verified && <Verified />} · <Link to={`/sortie/${t.album.id}`}>{t.album.title}</Link></p>
               <span className="badge">{right === 'full' ? 'Écoute complète' : 'Aperçu 30 s'}</span>
               {on && playing && <span className="eq" aria-hidden="true"><i /><i /><i /><i /></span>}
             </div>

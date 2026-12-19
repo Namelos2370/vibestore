@@ -1563,3 +1563,8 @@ begin
     'available', greatest(0, earned - paid - manual - pend), 'next_unlock', nxt, 'hold_hours', s.payout_hold_hours, 'min_withdrawal', s.min_withdrawal);
 end $$;
 revoke execute on function public._wallet(uuid) from public, anon, authenticated;
+
+-- ============================================================
+-- v1.16 : featuring (artistes invités sur un titre, musique ou clip)
+-- ============================================================
+alter table public.tracks add column if not exists feat_ids uuid[] not null default '{}';
