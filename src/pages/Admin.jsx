@@ -5,6 +5,7 @@ import { isClip, purchaseMedia, useDb, useUser, createArtist, createRelease, upd
 import { Empty } from '../components/ui'
 import AdminContests from './AdminContests'
 import AdminEvents from './AdminEvents'
+import AdminWithdrawals from './AdminWithdrawals'
 import LyricsEditor from '../components/LyricsEditor'
 import { trackAudioUrl, announce } from '../lib/store'
 import { mmss } from '../lib/store'
@@ -381,7 +382,7 @@ const ADMIN_GROUPS = [
   { id: 'concours', label: 'Concours', tabs: [['concours', 'Concours']] },
   { id: 'billetterie', label: 'Billetterie', tabs: [['billetterie', 'Billetterie']] },
   { id: 'communaute', label: 'Membres', tabs: [['inscrits', 'Inscrits'], ['demandes', 'Demandes'], ['annonces', 'Annonces']] },
-  { id: 'finances', label: 'Finances', tabs: [['ventes', 'Ventes'], ['reversements', 'Reversements']] },
+  { id: 'finances', label: 'Finances', tabs: [['ventes', 'Ventes'], ['retraits', 'Retraits'], ['reversements', 'Reversements']] },
   { id: 'reglages', label: 'Réglages', tabs: [['reglages', 'Réglages']] },
 ]
 // Navigation à deux niveaux : un groupe, puis ses pages. Reste sur une ligne sur téléphone.
@@ -461,6 +462,7 @@ export default function Admin() {
       {tab === 'concours' && <AdminContests admin={user} />}
       {tab === 'billetterie' && <AdminEvents admin={user} />}
       {tab === 'inscrits' && <MembersTab db={db} admin={user} />}
+      {tab === 'retraits' && <AdminWithdrawals admin={user} />}
       {tab === 'reversements' && <PayoutsTab onOpen={openSheet} admin={user} />}
       {tab === 'demandes' && <RequestsTab admin={user} />}
 

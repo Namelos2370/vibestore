@@ -41,6 +41,8 @@ function seed() {
       voteCommissionPct: 15,
       ticketsEnabled: true,
       ticketCommissionPct: 10,
+      payoutHoldHours: 48,
+      minWithdrawal: 500,
       launchAt: now,
       minPrice: MIN_PRICE,
       paymentMethods: [
@@ -54,9 +56,9 @@ function seed() {
 
 function emptyDb() {
   return {
-    users: [], artists: [], albums: [], tracks: [], purchases: [], notifications: [], likes: [], likeCounts: {}, members: [], priv: {}, notes: {}, invites: {}, payouts: [], requests: [], promos: [], clipCampaigns: [], clipEarnings: [], boosts: [], contests: [], candidates: [], contestVotes: [], contestPrivate: {}, contestPayouts: [], tally: {}, applications: [], events: [], ticketTypes: [], tickets: [], eventPrivate: {}, eventPayouts: [], sold: {},
+    users: [], artists: [], albums: [], tracks: [], purchases: [], notifications: [], likes: [], likeCounts: {}, members: [], priv: {}, notes: {}, invites: {}, payouts: [], requests: [], promos: [], clipCampaigns: [], clipEarnings: [], boosts: [], contests: [], candidates: [], contestVotes: [], contestPrivate: {}, contestPayouts: [], tally: {}, applications: [], events: [], ticketTypes: [], tickets: [], eventPrivate: {}, eventPayouts: [], sold: {}, withdrawals: [], wallet: null,
     settings: {
-      commissionPct: 20, promoCommissionPct: 15, promoMonths: 6, contestsEnabled: true, voteCommissionPct: 15, ticketsEnabled: true, ticketCommissionPct: 10, launchAt: Date.now(), minPrice: MIN_PRICE,
+      commissionPct: 20, promoCommissionPct: 15, promoMonths: 6, contestsEnabled: true, voteCommissionPct: 15, ticketsEnabled: true, ticketCommissionPct: 10, payoutHoldHours: 48, minWithdrawal: 500, launchAt: Date.now(), minPrice: MIN_PRICE,
       paymentMethods: [
         { id: 'momo', label: 'MTN Mobile Money', enabled: true },
         { id: 'om', label: 'Orange Money', enabled: true },
@@ -100,6 +102,8 @@ if (!db.tickets) db.tickets = []
 if (!db.eventPrivate) db.eventPrivate = {}
 if (!db.eventPayouts) db.eventPayouts = []
 if (!db.sold) db.sold = {}
+if (!db.withdrawals) db.withdrawals = []
+if (db.settings && db.settings.payoutHoldHours === undefined) { db.settings.payoutHoldHours = 48; db.settings.minWithdrawal = 500 }
 if (db.settings && db.settings.ticketsEnabled === undefined) { db.settings.ticketsEnabled = true; db.settings.ticketCommissionPct = 10 }
 if (db.settings && db.settings.contestsEnabled === undefined) { db.settings.contestsEnabled = true; db.settings.voteCommissionPct = 15 }
 let me = null // utilisateur connecté (mode Supabase)
@@ -354,7 +358,7 @@ const mapPurchase = (p) => ({ id: p.id, userId: p.user_id, itemType: p.item_type
 const mapSettings = (s) => ({
   commissionPct: Number(s.commission_pct), promoCommissionPct: Number(s.promo_commission_pct), promoMonths: s.promo_months,
   launchAt: ms(s.launch_at), minPrice: s.min_price, paymentMethods: s.payment_methods, purchasesEnabled: s.purchases_enabled !== false, demoPayments: s.demo_payments !== false,
-  contestsEnabled: s.contests_enabled !== false, voteCommissionPct: s.vote_commission_pct == null ? 15 : Number(s.vote_commission_pct), ticketsEnabled: s.tickets_enabled !== false, ticketCommissionPct: s.ticket_commission_pct == null ? 10 : Number(s.ticket_commission_pct),
+  contestsEnabled: s.contests_enabled !== false, voteCommissionPct: s.vote_commission_pct == null ? 15 : Number(s.vote_commission_pct), ticketsEnabled: s.tickets_enabled !== false, ticketCommissionPct: s.ticket_commission_pct == null ? 10 : Number(s.ticket_commission_pct), payoutHoldHours: s.payout_hold_hours == null ? 48 : Number(s.payout_hold_hours), minWithdrawal: s.min_withdrawal == null ? 500 : Number(s.min_withdrawal),
 })
 const mapProfile = (p, email) => ({
   id: p.id, email: p.email || email, name: p.name, role: p.role, artistStatus: p.role === 'artist' ? 'approved' : 'none',
@@ -392,7 +396,7 @@ export function refresh() {
         await supabase.from('likes').upsert(g.map((id) => ({ user_id: session.user.id, track_id: id })), { onConflict: 'user_id,track_id', ignoreDuplicates: true })
         setGuestLikes([])
       }
-      const [st, ar, re, tr, pu, pr, no, lk, lc, ap, an, po, rq, iv, pm, cc, ce, bo, ct, cd, cv, cp, cy, tl, ca, ev, tt, tk, ep, ey, ts] = await Promise.all([
+      const [st, ar, re, tr, pu, pr, no, lk, lc, ap, an, po, rq, iv, pm, cc, ce, bo, ct, cd, cv, cp, cy, tl, ca, ev, tt, tk, ep, ey, ts, wd, wl] = await Promise.all([
         supabase.from('settings').select('*').eq('id', 1).maybeSingle(),
         supabase.from('artists').select('*').order('created_at'),
         supabase.from('releases').select('*').order('created_at'),
@@ -424,6 +428,8 @@ export function refresh() {
         session ? supabase.from('event_private').select('*') : Promise.resolve({ data: [] }),
         session ? supabase.from('event_payouts').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
         supabase.rpc('ticket_sold'),
+        session ? supabase.from('withdrawals').select('*').order('created_at', { ascending: false }).limit(500) : Promise.resolve({ data: [] }),
+        session ? supabase.rpc('wallet_summary') : Promise.resolve({ data: null }),
       ])
       if (tr.error && ar.error && re.error) throw new Error('Hors connexion')
       const next = emptyDb()
@@ -452,6 +458,8 @@ export function refresh() {
       next.tickets = (tk.data || []).map((r) => ({ id: r.id, eventId: r.event_id, typeId: r.type_id, buyerId: r.buyer_id, code: r.code, price: r.price, commissionPct: Number(r.commission_pct), method: r.method, status: r.status, usedAt: r.used_at ? ms(r.used_at) : 0, at: ms(r.created_at) }))
       next.eventPrivate = Object.fromEntries((ep.data || []).map((r) => [r.event_id, { payoutMethod: r.payout_method, payoutNumber: r.payout_number, commissionPct: r.commission_pct == null ? null : Number(r.commission_pct) }]))
       next.eventPayouts = (ey.data || []).map((r) => ({ id: r.id, eventId: r.event_id, amount: r.amount, method: r.method, note: r.note, at: ms(r.created_at) }))
+      next.withdrawals = (wd.data || []).map((r) => ({ id: r.id, ownerId: r.owner_id, amount: r.amount, method: r.method, number: r.number, status: r.status, note: r.note || '', at: ms(r.created_at), doneAt: r.processed_at ? ms(r.processed_at) : 0 }))
+      next.wallet = wl.data || null
       next.sold = Object.fromEntries((ts.data || []).map((r) => [r.type_id, Number(r.sold)]))
       next.tally = Object.fromEntries((tl.data || []).map((r) => [r.candidate_id, Number(r.votes)]))
       next.invites = Object.fromEntries((iv.data || []).map((r) => [r.artist_id, r.email]))
@@ -607,7 +615,7 @@ async function remoteCreateRelease(admin, { artistId, title, kind, albumPrice, c
   return rel.id
 }
 async function remoteUpdateSettings(patch) {
-  const m = { commissionPct: 'commission_pct', promoCommissionPct: 'promo_commission_pct', promoMonths: 'promo_months', minPrice: 'min_price', purchasesEnabled: 'purchases_enabled', demoPayments: 'demo_payments', contestsEnabled: 'contests_enabled', voteCommissionPct: 'vote_commission_pct', ticketsEnabled: 'tickets_enabled', ticketCommissionPct: 'ticket_commission_pct' }
+  const m = { commissionPct: 'commission_pct', promoCommissionPct: 'promo_commission_pct', promoMonths: 'promo_months', minPrice: 'min_price', purchasesEnabled: 'purchases_enabled', demoPayments: 'demo_payments', contestsEnabled: 'contests_enabled', voteCommissionPct: 'vote_commission_pct', ticketsEnabled: 'tickets_enabled', ticketCommissionPct: 'ticket_commission_pct', payoutHoldHours: 'payout_hold_hours', minWithdrawal: 'min_withdrawal' }
   const row = {}
   Object.entries(patch).forEach(([k, v]) => { if (m[k]) row[m[k]] = v })
   must(await supabase.from('settings').update(row).eq('id', 1).select())
@@ -782,6 +790,10 @@ export function personalAlerts(d, user) {
     .forEach((c) => out.push({ id: 'val-' + c.id, title: 'Concours à valider', body: c.title, url: '/admin', at: c.createdAt }))
   if (user.role === 'admin') (d.events || []).filter((e) => e.status === 'pending')
     .forEach((e) => out.push({ id: 'evval-' + e.id, title: 'Événement à valider', body: e.title, url: '/admin', at: e.createdAt }))
+  if (user.role === 'admin') (d.withdrawals || []).filter((w) => w.status === 'pending')
+    .forEach((w) => out.push({ id: 'wd-' + w.id, title: 'Retrait à traiter', body: `${fcfa(w.amount)} · ${w.number}`, url: '/admin', at: w.at }))
+  for (const w of (d.withdrawals || []).filter((x) => x.ownerId === user.id && (x.status === 'paid' || x.status === 'rejected') && x.doneAt > Date.now() - 3 * 864e5))
+    out.push({ id: 'wdo-' + w.id, title: w.status === 'paid' ? 'Retrait envoyé' : 'Retrait refusé', body: `${fcfa(w.amount)}${w.note ? ' · ' + w.note : ''}`, url: '/portefeuille', at: w.doneAt })
   for (const e of (d.events || []).filter((x) => x.ownerId === user.id && x.status === 'rejected'))
     out.push({ id: 'evrej-' + e.id, title: 'Événement refusé', body: `${e.title}${e.rejectReason ? ' : ' + e.rejectReason : ''}`, url: '/organisateur/evenements', at: e.createdAt })
   return out.sort((a, b) => b.at - a.at)
@@ -1661,4 +1673,57 @@ export async function checkinTicket(user, eventId, code) {
   if (t.status === 'used') return { result: 'used', type, usedAt: t.usedAt }
   t.status = 'used'; t.usedAt = Date.now(); save()
   return { result: 'ok', type }
+}
+
+
+/* ---------- Portefeuille et retraits ---------- */
+export const WITHDRAW_STATUS = { pending: 'En cours de traitement', paid: 'Envoyé', rejected: 'Refusé', cancelled: 'Annulé' }
+/** Calcul du portefeuille (même règle que le serveur : parts nettes débloquées après le délai, moins les retraits). */
+export function walletOf(d, user) {
+  if (!user) return null
+  if (REMOTE) return d.wallet ? { earned: d.wallet.earned, unlocked: d.wallet.unlocked, paid: d.wallet.paid, pending: d.wallet.pending, available: d.wallet.available, nextUnlock: d.wallet.next_unlock ? ms(d.wallet.next_unlock) : 0 } : { earned: 0, unlocked: 0, paid: 0, pending: 0, available: 0, nextUnlock: 0 }
+  const hold = (d.settings.payoutHoldHours ?? 48) * 36e5
+  const now = Date.now()
+  let earned = 0, unlocked = 0, nextUnlock = 0, manual = 0
+  const add = (net, endAt) => { earned += net; if (endAt + hold <= now) unlocked += net; else if (net > 0 && (!nextUnlock || endAt + hold < nextUnlock)) nextUnlock = endAt + hold }
+  for (const e of (d.events || []).filter((x) => x.ownerId === user.id && (x.status === 'live' || x.status === 'closed'))) {
+    add(eventMoney(d, e.id).net, e.end)
+    manual += (d.eventPayouts || []).filter((p) => p.eventId === e.id).reduce((t, p) => t + p.amount, 0)
+  }
+  for (const c of (d.contests || []).filter((x) => x.ownerId === user.id && (x.status === 'live' || x.status === 'closed'))) {
+    add(contestMoney(d, c.id).net, c.end)
+    manual += (d.contestPayouts || []).filter((p) => p.contestId === c.id).reduce((t, p) => t + p.amount, 0)
+  }
+  const mine = (d.withdrawals || []).filter((w) => w.ownerId === user.id)
+  const paid = mine.filter((w) => w.status === 'paid').reduce((t, w) => t + w.amount, 0) + manual
+  const pending = mine.filter((w) => w.status === 'pending').reduce((t, w) => t + w.amount, 0)
+  return { earned, unlocked, paid, pending, available: Math.max(0, unlocked - paid - pending), nextUnlock }
+}
+export const myWithdrawals = (d, user) => (user ? (d.withdrawals || []).filter((w) => w.ownerId === user.id) : [])
+export async function requestWithdrawal(user, amount, method, number) {
+  const a = Math.round(Number(amount))
+  const w = walletOf(db, user)
+  const min = db.settings.minWithdrawal || 500
+  if (!(a >= min)) throw new Error(`Le retrait minimum est de ${min} FCFA.`)
+  if (a > w.available) throw new Error(`Ton solde disponible est de ${fcfa(w.available)}.`)
+  const num = String(number || '').replace(/[\s+]/g, '').replace(/^237/, '')
+  if ((method === 'momo' || method === 'om') && !/^6\d{8}$/.test(num)) throw new Error('Numéro Mobile Money invalide (9 chiffres, par exemple 670000000).')
+  if (num.length < 4) throw new Error('Indique le numéro ou le compte de réception.')
+  if (myWithdrawals(db, user).filter((x) => x.status === 'pending').length >= 3) throw new Error('Tu as déjà 3 retraits en attente de traitement.')
+  if (REMOTE) { must(await supabase.rpc('request_withdrawal', { p_amount: a, p_method: method, p_number: number })); return refresh() }
+  db.withdrawals.unshift({ id: uid('wd-'), ownerId: user.id, amount: a, method, number: num, status: 'pending', note: '', at: Date.now(), doneAt: 0 }); save()
+}
+export async function cancelWithdrawal(user, id) {
+  if (REMOTE) { must(await supabase.rpc('cancel_withdrawal', { p_id: id })); return refresh() }
+  const w = db.withdrawals.find((x) => x.id === id && x.ownerId === user.id && x.status === 'pending')
+  if (!w) throw new Error('Ce retrait ne peut plus être annulé.')
+  w.status = 'cancelled'; w.doneAt = Date.now(); save()
+}
+export async function processWithdrawal(admin, id, paid, note) {
+  requireAdmin(admin)
+  if (!paid && String(note || '').trim().length < 3) throw new Error('Explique en une phrase pourquoi le retrait est refusé.')
+  if (REMOTE) { must(await supabase.rpc('process_withdrawal', { p_id: id, p_paid: !!paid, p_note: note || '' })); return refresh() }
+  const w = db.withdrawals.find((x) => x.id === id && x.status === 'pending')
+  if (!w) throw new Error('Ce retrait est déjà traité.')
+  w.status = paid ? 'paid' : 'rejected'; w.note = String(note || '').trim(); w.doneAt = Date.now(); save()
 }

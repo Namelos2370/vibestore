@@ -1429,3 +1429,107 @@ begin
 end $$;
 revoke execute on function public.checkin_ticket(uuid, text) from public, anon;
 grant execute on function public.checkin_ticket(uuid, text) to authenticated;
+
+-- ============================================================
+-- v1.14 : portefeuille de l'organisateur et demandes de retrait
+--  - le solde = parts nettes (après commission) des billets et des votes payés, une fois le délai de déblocage passé
+--  - l'organisateur demande un retrait (minimum configurable, 500 FCFA par défaut) ; l'équipe envoie l'argent puis confirme
+-- ============================================================
+alter table public.settings add column if not exists payout_hold_hours integer not null default 48 check (payout_hold_hours between 0 and 720);
+alter table public.settings add column if not exists min_withdrawal integer not null default 500 check (min_withdrawal between 100 and 1000000);
+
+create table if not exists public.withdrawals (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references public.profiles(id) on delete cascade,
+  amount integer not null check (amount > 0),
+  method text not null default 'momo',
+  number text not null default '',
+  status text not null default 'pending' check (status in ('pending','paid','rejected','cancelled')),
+  note text not null default '',
+  created_at timestamptz not null default now(),
+  processed_at timestamptz
+);
+create index if not exists withdrawals_owner_idx on public.withdrawals (owner_id, status);
+alter table public.withdrawals enable row level security;
+drop policy if exists "retraits: lecture" on public.withdrawals;
+drop policy if exists "retraits: admin" on public.withdrawals;
+create policy "retraits: lecture" on public.withdrawals for select using (owner_id = auth.uid() or public.is_admin());
+create policy "retraits: admin" on public.withdrawals for all using (public.is_admin()) with check (public.is_admin());
+grant select on public.withdrawals to authenticated;
+
+-- Calcul du portefeuille d'un utilisateur (interne).
+create or replace function public._wallet(p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare s public.settings%rowtype; earned bigint := 0; unlocked bigint := 0; manual bigint; paid bigint; pend bigint; nxt timestamptz;
+begin
+  select * into s from public.settings where id = 1;
+  select coalesce(sum(x.net), 0), coalesce(sum(x.net) filter (where x.unlock_at <= now()), 0), min(x.unlock_at) filter (where x.unlock_at > now() and x.net > 0)
+    into earned, unlocked, nxt
+  from (
+    select round(sum(t.price * (1 - t.commission_pct / 100.0)))::bigint as net, e.ends_at + make_interval(hours => s.payout_hold_hours) as unlock_at
+      from public.events e join public.tickets t on t.event_id = e.id and t.status in ('valid','used')
+      where e.owner_id = p_user and e.status in ('live','closed') group by e.id
+    union all
+    select round(sum(v.amount * (1 - v.commission_pct / 100.0)))::bigint, c.ends_at + make_interval(hours => s.payout_hold_hours)
+      from public.contests c join public.contest_votes v on v.contest_id = c.id and v.status = 'paid'
+      where c.owner_id = p_user and c.status in ('live','closed') group by c.id
+  ) x;
+  select coalesce((select sum(p.amount) from public.event_payouts p join public.events e on e.id = p.event_id where e.owner_id = p_user), 0)
+       + coalesce((select sum(p.amount) from public.contest_payouts p join public.contests c on c.id = p.contest_id where c.owner_id = p_user), 0) into manual;
+  select coalesce(sum(amount) filter (where status = 'paid'), 0), coalesce(sum(amount) filter (where status = 'pending'), 0) into paid, pend
+    from public.withdrawals where owner_id = p_user;
+  return jsonb_build_object('earned', earned, 'unlocked', unlocked, 'paid', paid + manual, 'pending', pend,
+    'available', greatest(0, unlocked - paid - manual - pend), 'next_unlock', nxt, 'hold_hours', s.payout_hold_hours, 'min_withdrawal', s.min_withdrawal);
+end $$;
+revoke execute on function public._wallet(uuid) from public, anon, authenticated;
+
+create or replace function public.wallet_summary() returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Connecte-toi.'; end if;
+  return public._wallet(auth.uid());
+end $$;
+revoke execute on function public.wallet_summary() from public, anon;
+grant execute on function public.wallet_summary() to authenticated;
+
+create or replace function public.request_withdrawal(p_amount integer, p_method text, p_number text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare w jsonb; num text := regexp_replace(coalesce(p_number, ''), '[\s+]', '', 'g'); v_id uuid;
+begin
+  if auth.uid() is null then raise exception 'Connecte-toi.'; end if;
+  perform pg_advisory_xact_lock(hashtext(auth.uid()::text));
+  if exists (select 1 from public.profiles where id = auth.uid() and blocked) then raise exception 'Ce compte est suspendu.'; end if;
+  w := public._wallet(auth.uid());
+  if p_amount is null or p_amount < (w->>'min_withdrawal')::int then raise exception 'Le retrait minimum est de % FCFA.', w->>'min_withdrawal'; end if;
+  if p_amount > (w->>'available')::bigint then raise exception 'Ton solde disponible est de % FCFA.', w->>'available'; end if;
+  if p_method in ('momo','om') then
+    num := regexp_replace(num, '^237', '');
+    if num !~ '^6\d{8}$' then raise exception 'Numéro Mobile Money invalide (9 chiffres, par exemple 670000000).'; end if;
+  elsif length(num) < 4 then raise exception 'Indique le numéro ou le compte de réception.'; end if;
+  if (select count(*) from public.withdrawals where owner_id = auth.uid() and status = 'pending') >= 3 then raise exception 'Tu as déjà 3 retraits en attente de traitement.'; end if;
+  insert into public.withdrawals (owner_id, amount, method, number) values (auth.uid(), p_amount, coalesce(p_method, 'momo'), left(num, 60)) returning withdrawals.id into v_id;
+  return v_id;
+end $$;
+revoke execute on function public.request_withdrawal(integer, text, text) from public, anon;
+grant execute on function public.request_withdrawal(integer, text, text) to authenticated;
+
+create or replace function public.cancel_withdrawal(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.withdrawals set status = 'cancelled', processed_at = now() where id = p_id and owner_id = auth.uid() and status = 'pending';
+  if not found then raise exception 'Ce retrait ne peut plus être annulé.'; end if;
+end $$;
+revoke execute on function public.cancel_withdrawal(uuid) from public, anon;
+grant execute on function public.cancel_withdrawal(uuid) to authenticated;
+
+create or replace function public.process_withdrawal(p_id uuid, p_paid boolean, p_note text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Réservé à l''équipe VibeStore.'; end if;
+  if not p_paid and length(trim(coalesce(p_note, ''))) < 3 then raise exception 'Explique en une phrase pourquoi le retrait est refusé.'; end if;
+  update public.withdrawals set status = case when p_paid then 'paid' else 'rejected' end, note = left(trim(coalesce(p_note, '')), 200), processed_at = now()
+    where id = p_id and status = 'pending';
+  if not found then raise exception 'Ce retrait est déjà traité.'; end if;
+end $$;
+revoke execute on function public.process_withdrawal(uuid, boolean, text) from public, anon;
+grant execute on function public.process_withdrawal(uuid, boolean, text) to authenticated;

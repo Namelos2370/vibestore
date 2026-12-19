@@ -82,19 +82,27 @@ export function Terms() {
         <li>{SITE.name} perçoit une commission sur chaque billet (affichée dans l’espace de l’organisateur) ; le solde est reversé à l’organisateur par l’équipe {SITE.name}, sur le moyen de paiement qu’il a indiqué, après vérification.</li>
       </ul>
 
-      <h2>9. Comportements interdits</h2>
+      <h2>9. Portefeuille et reversements aux organisateurs</h2>
+      <ul>
+        <li>Les paiements des billets et des votes sont encaissés par {SITE.name}. L’espace « Mon portefeuille » de l’organisateur est un décompte de la somme qui lui est due (ventes payées et confirmées, commission de {SITE.name} déduite) ; ce n’est ni un compte bancaire ni un compte de monnaie électronique, et il ne produit pas d’intérêts.</li>
+        <li>Les gains d’un événement ou d’un concours sont retirables après un délai de déblocage après sa fin (affiché dans le portefeuille), pour permettre de traiter les litiges et les fraudes.</li>
+        <li>L’organisateur demande un retrait depuis son portefeuille, pour un montant minimum affiché dans l’application. {SITE.name} envoie l’argent sur le numéro Mobile Money indiqué, en principe sous 24 à 48 h. L’organisateur est responsable de l’exactitude du numéro : un envoi vers un mauvais numéro ne peut pas être annulé.</li>
+        <li>{SITE.name} peut retenir ou refuser un retrait en cas de fraude, de litige ou de contenu contraire à ces conditions, et peut demander les justificatifs nécessaires. La commission de {SITE.name} n’est jamais remboursable.</li>
+      </ul>
+
+      <h2>10. Comportements interdits</h2>
       <p>Il est interdit de contourner les protections du service, d’automatiser les achats ou les écoutes, de publier ou de diffuser un contenu illicite, haineux ou portant atteinte aux droits d’autrui, de tenter d’accéder aux comptes d’autres personnes ou de perturber le fonctionnement du site.</p>
 
-      <h2>10. Disponibilité et responsabilité</h2>
+      <h2>11. Disponibilité et responsabilité</h2>
       <p>Nous faisons au mieux pour que le service soit disponible en continu, sans pouvoir le garantir (maintenance, panne du réseau mobile ou d’un prestataire). {SITE.name} n’est pas responsable des dommages indirects, ni des interruptions dues à des événements extérieurs. Rien dans ces conditions n’exclut une responsabilité qui ne peut l’être selon la loi.</p>
 
-      <h2>11. Données personnelles</h2>
+      <h2>12. Données personnelles</h2>
       <p>Le traitement de tes données est décrit dans notre <Link to="/confidentialite">politique de confidentialité</Link>.</p>
 
-      <h2>12. Modification des conditions</h2>
+      <h2>13. Modification des conditions</h2>
       <p>Nous pouvons faire évoluer ces conditions. La date de version ci-dessus indique la dernière mise à jour ; en cas de changement important, nous te le signalerons dans l’application.</p>
 
-      <h2>13. Droit applicable</h2>
+      <h2>14. Droit applicable</h2>
       <p>Ces conditions sont régies par le droit camerounais. En cas de litige, nous cherchons d’abord une solution amiable ; à défaut, les tribunaux compétents de Yaoundé sont saisis.</p>
     </LegalShell>
   )
