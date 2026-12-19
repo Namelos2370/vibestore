@@ -5,8 +5,8 @@ export const SITE = {
   name: 'VibeStore',
   legalName: 'ETS VibeStore',
   url: (env.VITE_PUBLIC_URL || 'https://vibestore-distr.store').replace(/\/$/, ''),
-  tagline: 'La musique d’ici, écoutée et achetée directement',
-  description: 'VibeStore : streaming et vente de musique camerounaise et africaine. 30 secondes d’aperçu gratuites, achat dès 500 FCFA.',
+  tagline: 'Musique, concours et billets d’ici',
+  description: 'VibeStore : écoute et achète la musique camerounaise et africaine, vote pour tes candidats préférés et achète tes billets d’événements. Paiement par Mobile Money.',
   city: 'Yaoundé, Cameroun',
   // À renseigner dans Vercel (Settings → Environment Variables) puis redéployer :
   contactEmail: env.VITE_CONTACT_EMAIL || 'contactvibstore237@gmail.com',

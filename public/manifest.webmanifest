@@ -1,7 +1,7 @@
 {
   "name": "VibeStore",
   "short_name": "VibeStore",
-  "description": "Écoute et achète la musique d'ici.",
+  "description": "Musique, concours et billets d'ici.",
   "lang": "fr",
   "start_url": "/",
   "scope": "/",

@@ -1,7 +1,7 @@
 // Plan du site : pages publiques + sorties et artistes publiés (lu dans la base, mis en cache 1 h).
 import { SB_URL, SB_ANON } from './_gutouch.js'
 
-const STATIC = ['', 'decouvrir', 'explorer', 'clips', 'sessions', 'conditions', 'confidentialite']
+const STATIC = ['', 'decouvrir', 'explorer', 'concours', 'billets', 'sessions', 'conditions', 'confidentialite']
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
 
 async function rows(table, select) {

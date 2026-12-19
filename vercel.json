@@ -3,6 +3,8 @@
     { "source": "/sitemap.xml", "destination": "/api/sitemap" },
     { "source": "/sortie/:id", "destination": "/api/share?type=sortie&id=:id" },
     { "source": "/artiste/:id", "destination": "/api/share?type=artiste&id=:id" },
+    { "source": "/concours/:id", "destination": "/api/share?type=concours&id=:id" },
+    { "source": "/billets/:id", "destination": "/api/share?type=billets&id=:id" },
     { "source": "/((?!api/|assets/).*)", "destination": "/index.html" }
   ],
   "headers": [

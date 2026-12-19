@@ -12,7 +12,7 @@ function setMeta(attr, key, content) {
 export function usePageMeta({ title, description, image, noindex } = {}) {
   const { pathname } = useLocation()
   useEffect(() => {
-    const full = title ? `${title} · ${SITE.name}` : `${SITE.name} · Écoute et achète la musique d’ici`
+    const full = title ? `${title} · ${SITE.name}` : `${SITE.name} · ${SITE.tagline}`
     const desc = description || SITE.description
     const img = image ? (image.startsWith('http') ? image : SITE.url + image) : SITE.url + SITE.ogImage
     const url = SITE.url + (pathname === '/' ? '' : pathname)
