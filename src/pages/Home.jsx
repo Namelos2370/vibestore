@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useDb, useUser, contestsOn, ticketsOn, featuredFirst, catalog, fcfa, trialDaysLeft, MIN_PRICE } from '../lib/store'
-import { AlbumCard, TrackRow, Empty, ClipCard } from '../components/ui'
+import { ClipCard } from '../components/ui'
 import { EntryTiles, ContestsShelf, EventsShelf } from '../components/HomeBlocks'
 import { PoweredBy, PartnerBand } from '../components/BlueEnergy'
 import Dashboard from './Dashboard'
@@ -11,10 +11,8 @@ export default function Home() {
   usePageMeta()
   const db = useDb()
   const user = useUser()
-  const { soundAlbums: albums, sounds: tracks, clips } = catalog(db)
+  const { clips } = catalog(db)
   if (user) return <Dashboard user={user} />
-  const trending = [...tracks].sort((a, b) => b.plays - a.plays).slice(0, 5)
-  const news = [...albums].sort((a, b) => b.createdAt - a.createdAt).slice(0, 10)
   const freshClips = [...clips].sort((a, b) => (b.album.createdAt || 0) - (a.album.createdAt || 0)).slice(0, 4)
 
   return (
@@ -37,22 +35,12 @@ export default function Home() {
       <ContestsShelf />
       <EventsShelf />
 
-      <section className="mrowsec">
-        <div className="mrowhead"><h2>Nouveautés musique</h2><Link className="linkbtn" to="/explorer">Voir tout</Link></div>
-        {news.length ? <div className="mscroll">{news.map((al) => <AlbumCard key={al.id} al={al} />)}</div> : <Empty>Les premières sorties arrivent bientôt.</Empty>}
-      </section>
-
       {freshClips.length > 0 && (
         <section>
           <h2>Clips</h2>
           <div className="clipgrid">{freshClips.map((t) => <ClipCard key={t.id} t={t} />)}</div>
         </section>
       )}
-
-      <section>
-        <h2>Sons en tendance</h2>
-        {trending.length ? <ul className="tracks">{trending.map((t) => <TrackRow key={t.id} t={t} />)}</ul> : <Empty>Les premiers titres arrivent bientôt.</Empty>}
-      </section>
 
       <PartnerBand />
 

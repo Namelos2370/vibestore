@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useDb, contestApplications, myContests, contestState, contestMoney, contestResults, featuredFirst, catalog, fcfa, trialDaysLeft, myLikes, myArtist, likeCount, owns, myTickets, ticketsOn, contestsOn } from '../lib/store'
+import { useDb, contestApplications, myContests, contestState, contestMoney, contestResults, catalog, fcfa, trialDaysLeft, myArtist, likeCount, owns, myTickets, ticketsOn, contestsOn } from '../lib/store'
 import { PartnerBand } from '../components/BlueEnergy'
 import { ContestsShelf, EventsShelf } from '../components/HomeBlocks'
-import { AlbumCard, TrackRow, Empty, ClipCard } from '../components/ui'
+import { ClipCard } from '../components/ui'
 import { Pic, stateLabel, timeLeft, fmtDate } from '../components/contest'
 
 
@@ -55,12 +55,8 @@ function OrganizerBoard({ user }) {
 // Accueil des personnes connectées (la page publique reste pour les visiteurs).
 export default function Dashboard({ user }) {
   const db = useDb()
-  const { soundAlbums: albums, sounds: tracks, clips, tracks: allTracks } = catalog(db)
+  const { clips, tracks: allTracks } = catalog(db)
   const first = (user.name || '').trim().split(/\s+/)[0] || 'toi'
-  const news = [...albums].sort((a, b) => b.createdAt - a.createdAt).slice(0, 10)
-  const trending = [...tracks].sort((a, b) => b.plays - a.plays).slice(0, 5)
-  const liked = myLikes(db, user).map((id) => allTracks.find((t) => t.id === id)).filter(Boolean).slice(0, 4)
-  const mine = tracks.filter((t) => owns(db, user, { type: 'track', id: t.id })).slice(0, 4)
   const myClips = clips.filter((t) => owns(db, user, { type: 'track', id: t.id })).slice(0, 3)
   const tk = myTickets(db, user)
   const upcoming = [...new Map(tk.map((t) => [t.eventId, t])).keys()]
@@ -108,21 +104,6 @@ export default function Dashboard({ user }) {
         </div>
       )}
 
-      {mine.length > 0 && (
-        <section>
-          <h2>Ma musique</h2>
-          <ul className="tracks">{mine.map((t) => <TrackRow key={t.id} t={t} />)}</ul>
-          <p className="muted small"><Link to="/bibliotheque">Voir toute ma musique</Link></p>
-        </section>
-      )}
-
-      {liked.length > 0 && (
-        <section>
-          <h2>{user.role === 'artist' ? 'Titres appréciés' : 'Mes coups de cœur'}</h2>
-          <ul className="tracks">{liked.map((t) => <TrackRow key={t.id} t={t} />)}</ul>
-        </section>
-      )}
-
       {myClips.length > 0 && (
         <section>
           <h2>Mes clips</h2>
@@ -132,16 +113,6 @@ export default function Dashboard({ user }) {
 
       <ContestsShelf />
       <EventsShelf />
-
-      <section className="mrowsec">
-        <div className="mrowhead"><h2>Nouveautés musique</h2><Link className="linkbtn" to="/explorer">Voir tout</Link></div>
-        {news.length ? <div className="mscroll">{news.map((al) => <AlbumCard key={al.id} al={al} />)}</div> : <Empty>Les premières sorties arrivent bientôt.</Empty>}
-      </section>
-
-      <section>
-        <h2>Sons en tendance</h2>
-        {trending.length ? <ul className="tracks">{trending.map((t) => <TrackRow key={t.id} t={t} />)}</ul> : <Empty>Les premiers titres arrivent bientôt.</Empty>}
-      </section>
 
       <PartnerBand />
     </>
