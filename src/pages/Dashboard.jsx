@@ -57,13 +57,12 @@ export default function Dashboard({ user }) {
   const db = useDb()
   const { clips, tracks: allTracks } = catalog(db)
   const first = (user.name || '').trim().split(/\s+/)[0] || 'toi'
-  const myClips = clips.filter((t) => owns(db, user, { type: 'track', id: t.id })).slice(0, 3)
+  const latest = [...clips].sort((x, y) => (y.album.createdAt || 0) - (x.album.createdAt || 0)).slice(0, 4)
   const tk = myTickets(db, user)
   const upcoming = [...new Map(tk.map((t) => [t.eventId, t])).keys()]
     .map((id) => (db.events || []).find((e) => e.id === id)).filter((e) => e && (e.end || e.start) > Date.now())
     .map((e) => ({ e, n: tk.filter((t) => t.eventId === e.id && t.status === 'valid').length })).filter((x) => x.n > 0)
   const isOrganizer = myContests(db, user).some((c) => c.status === 'live' || c.status === 'closed')
-  const days = trialDaysLeft(user)
   const artist = user.role === 'artist' ? myArtist(db, user) : null
   const artistTracks = artist ? allTracks.filter((t) => t.artistId === artist.id) : []
   const artistClips = artistTracks.filter((t) => clips.includes(t)).length
@@ -81,8 +80,6 @@ export default function Dashboard({ user }) {
         {ticketsOn(db) && <Link className="btn ghost" to="/billets">Billets</Link>}
         {user.role === 'artist' && <Link className="btn ghost" to="/studio">Mon studio</Link>}
         {user.role === 'admin' && <Link className="btn ghost" to="/admin">Tableau de bord</Link>}
-        {user.role === 'listener' && days > 0 && <span className="badge">Essai gratuit : {days} jour(s) restant(s)</span>}
-        {user.role === 'listener' && days <= 0 && <span className="badge">Essai terminé : achète pour écouter en entier</span>}
       </div>
       {isOrganizer && <OrganizerBoard user={user} />}
 
@@ -105,10 +102,10 @@ export default function Dashboard({ user }) {
         </div>
       )}
 
-      {myClips.length > 0 && (
-        <section>
-          <h2>Mes clips</h2>
-          <div className="clipgrid">{myClips.map((t) => <ClipCard key={t.id} t={t} />)}</div>
+      {latest.length > 0 && (
+        <section className="mrowsec">
+          <div className="mrowhead"><h2>Clips du moment</h2><Link className="linkbtn" to="/decouvrir">Voir tout</Link></div>
+          <div className="clipgrid">{latest.map((t) => <ClipCard key={t.id} t={t} />)}</div>
         </section>
       )}
 
