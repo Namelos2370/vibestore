@@ -30,10 +30,10 @@ function ArtistForm({ admin }) {
   return (
     <form className="panel form" onSubmit={submit}>
       <h2>Ajouter un artiste</h2>
-      <p className="muted small">L’artiste crée son compte avec l’email indiqué ici : il est alors relié automatiquement à sa fiche et accède à son studio.</p>
+      <p className="muted small">Laisse l’email vide : un email et un mot de passe sont générés automatiquement et le compte est prêt tout de suite. Si l’artiste a déjà un email, indique-le : il crée alors lui-même son compte.</p>
       <div className="row wrap">
         <label className="field grow"><span>Nom d’artiste</span><input id="aname" value={f.name} onChange={set('name')} /></label>
-        <label className="field grow"><span>Email de l’artiste</span><input id="acontact" value={f.contact} onChange={set('contact')} /></label>
+        <label className="field grow"><span>Email de l’artiste (facultatif)</span><input id="acontact" value={f.contact} onChange={set('contact')} placeholder="Vide = généré automatiquement" /></label>
       </div>
       <div className="row wrap">
         <label className="field grow"><span>Genre</span><input id="agenre" value={f.genre} onChange={set('genre')} /></label>
@@ -43,7 +43,7 @@ function ArtistForm({ admin }) {
       {done && (
         <p className="ok" role="status">
           {done.tempPassword
-            ? <>Compte créé pour {done.artist.name}. Démonstration : identifiant <b>{done.email}</b>, mot de passe provisoire <b>{done.tempPassword}</b>.</>
+            ? <>Compte créé pour {done.artist.name}. Transmets-lui ces accès : identifiant <b>{done.email}</b>, mot de passe <b>{done.tempPassword}</b>. <button type="button" className="btn ghost" onClick={() => navigator.clipboard?.writeText(`Identifiant : ${done.email}\nMot de passe : ${done.tempPassword}`)}>Copier</button> Il pourra changer son mot de passe dans Compte, Sécurité.</>
             : <>Fiche créée pour {done.artist.name}. Demande-lui d’ouvrir le site, de cliquer sur « Créer un compte » avec l’email <b>{done.email}</b> et de confirmer son email : son studio sera alors activé.</>}
         </p>
       )}

@@ -270,9 +270,9 @@ export function createArtist(admin, { name, contact, genre, bio }) {
   name = (name || '').trim()
   contact = (contact || '').trim()
   if (!name) throw new Error('Indique le nom de l’artiste.')
-  if (!contact) throw new Error('Indique un email ou un numéro de téléphone pour envoyer l’invitation.')
   if (db.artists.some((a) => a.name.toLowerCase() === name.toLowerCase())) throw new Error('Un artiste porte déjà ce nom.')
-  const email = contact.includes('@') ? contact.toLowerCase() : `${slug(name)}@artistes.vibestore`
+  let email = contact.includes('@') ? contact.toLowerCase() : `${slug(name) || 'artiste'}@artistes.vibestore-distr.store`
+  if (!contact.includes('@')) for (let i = 2; db.users.some((u) => u.email === email); i++) email = `${slug(name) || 'artiste'}${i}@artistes.vibestore-distr.store`
   if (db.users.some((u) => u.email === email)) throw new Error('Un compte existe déjà avec ce contact.')
   const tempPassword = Math.random().toString(36).slice(2, 10)
   const now = Date.now()
@@ -535,7 +535,8 @@ async function remoteCreateArtist(admin, { name, contact, genre, bio }) {
   name = (name || '').trim()
   const email = (contact || '').trim().toLowerCase()
   if (!name) throw new Error('Indique le nom de l’artiste.')
-  if (!email.includes('@')) throw new Error('Indique l’email de l’artiste : il sert à relier son compte à sa fiche.')
+  if (!email) return remoteCreateArtistAuto(name, genre, bio)
+  if (!email.includes('@')) throw new Error('Indique l’email de l’artiste, ou laisse le champ vide pour en générer un automatiquement.')
   if (db.artists.some((a) => a.name.toLowerCase() === name.toLowerCase())) throw new Error('Un artiste porte déjà ce nom.')
   const row = must(await supabase.from('artists').insert({ name, genre: (genre || '').trim(), bio: (bio || '').trim() }).select().single())
   const inv = await supabase.from('artist_invites').insert({ artist_id: row.id, email })
@@ -545,6 +546,18 @@ async function remoteCreateArtist(admin, { name, contact, genre, bio }) {
   }
   await refresh()
   return { artist: mapArtist(row), email, tempPassword: null }
+}
+/** Email et mot de passe générés par le serveur : le compte est créé et confirmé tout de suite. */
+async function remoteCreateArtistAuto(name, genre, bio) {
+  if (db.artists.some((a) => a.name.toLowerCase() === name.toLowerCase())) throw new Error('Un artiste porte déjà ce nom.')
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) throw new Error('Connecte-toi.')
+  let r
+  try { r = await fetch('/api/create-artist', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ name, genre, bio }) }) } catch { throw new Error('Connexion impossible. Vérifie ton réseau.') }
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(j.error || 'Création impossible.')
+  await refresh()
+  return { artist: mapArtist(j.artist), email: j.email, tempPassword: j.password }
 }
 async function remoteCreateRelease(admin, { artistId, title, kind, albumPrice, color, tracks, cover, videoUrl, videoFile, media = 'sound' }) {
   requireAdmin(admin)
