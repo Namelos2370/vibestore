@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useDb, contestApplications, myContests, contestState, contestMoney, contestResults, featuredFirst, catalog, fcfa, trialDaysLeft, myLikes, myArtist, likeCount, owns } from '../lib/store'
+import { useDb, contestApplications, myContests, contestState, contestMoney, contestResults, featuredFirst, catalog, fcfa, trialDaysLeft, myLikes, myArtist, likeCount, owns, myTickets, ticketsOn, contestsOn } from '../lib/store'
 import { PartnerBand } from '../components/BlueEnergy'
+import { ContestsShelf, EventsShelf } from '../components/HomeBlocks'
 import { AlbumCard, TrackRow, Empty, ClipCard } from '../components/ui'
-import { Pic, stateLabel, timeLeft } from '../components/contest'
+import { Pic, stateLabel, timeLeft, fmtDate } from '../components/contest'
 
 
 /** Tableau de bord organisateur : apparaît dès qu'un premier concours a été validé. */
@@ -56,11 +57,15 @@ export default function Dashboard({ user }) {
   const db = useDb()
   const { soundAlbums: albums, sounds: tracks, clips, tracks: allTracks } = catalog(db)
   const first = (user.name || '').trim().split(/\s+/)[0] || 'toi'
-  const news = [...albums].sort((a, b) => b.createdAt - a.createdAt).slice(0, 6)
+  const news = [...albums].sort((a, b) => b.createdAt - a.createdAt).slice(0, 10)
   const trending = [...tracks].sort((a, b) => b.plays - a.plays).slice(0, 5)
   const liked = myLikes(db, user).map((id) => allTracks.find((t) => t.id === id)).filter(Boolean).slice(0, 4)
   const mine = tracks.filter((t) => owns(db, user, { type: 'track', id: t.id })).slice(0, 4)
   const myClips = clips.filter((t) => owns(db, user, { type: 'track', id: t.id })).slice(0, 3)
+  const tk = myTickets(db, user)
+  const upcoming = [...new Map(tk.map((t) => [t.eventId, t])).keys()]
+    .map((id) => (db.events || []).find((e) => e.id === id)).filter((e) => e && (e.end || e.start) > Date.now())
+    .map((e) => ({ e, n: tk.filter((t) => t.eventId === e.id && t.status === 'valid').length })).filter((x) => x.n > 0)
   const isOrganizer = myContests(db, user).some((c) => c.status === 'live' || c.status === 'closed')
   const days = trialDaysLeft(user)
   const artist = user.role === 'artist' ? myArtist(db, user) : null
@@ -74,14 +79,25 @@ export default function Dashboard({ user }) {
       <span className="eyebrow">{user.role === 'admin' ? 'Équipe VibeStore' : user.role === 'artist' ? 'Espace artiste' : 'Pour toi'}</span>
       <h1 className="h1">Salut {first}</h1>
       <div className="row">
-        <Link className="btn buy" to="/decouvrir">Découvrir</Link>
-        <Link className="btn ghost" to="/concours">Concours</Link>
+        <Link className="btn buy" to="/decouvrir">Musique</Link>
+        {contestsOn(db) && <Link className="btn ghost" to="/concours">Concours</Link>}
+        {ticketsOn(db) && <Link className="btn ghost" to="/billets">Billets</Link>}
         {user.role === 'artist' && <Link className="btn ghost" to="/studio">Mon studio</Link>}
         {user.role === 'admin' && <Link className="btn ghost" to="/admin">Tableau de bord</Link>}
         {user.role === 'listener' && days > 0 && <span className="badge">Essai gratuit : {days} jour(s) restant(s)</span>}
         {user.role === 'listener' && days <= 0 && <span className="badge">Essai terminé : achète pour écouter en entier</span>}
       </div>
       {isOrganizer && <OrganizerBoard user={user} />}
+
+      {upcoming.length > 0 && (
+        <section className="panel">
+          <h2>Mes prochains événements</h2>
+          <ul className="plain">
+            {upcoming.map(({ e, n }) => <li key={e.id}><Link to="/mes-billets"><b>{e.title}</b></Link> · {fmtDate(e.start)} · {n} billet{n > 1 ? 's' : ''}</li>)}
+          </ul>
+          <p className="muted small"><Link to="/mes-billets">Voir mes billets et QR codes</Link></p>
+        </section>
+      )}
 
       {artist && (
         <div className="stats">
@@ -114,9 +130,12 @@ export default function Dashboard({ user }) {
         </section>
       )}
 
-      <section>
-        <h2>Nouveautés sons</h2>
-        {news.length ? <div className="grid">{news.map((al) => <AlbumCard key={al.id} al={al} />)}</div> : <Empty>Les premières sorties arrivent bientôt.</Empty>}
+      <ContestsShelf />
+      <EventsShelf />
+
+      <section className="mrowsec">
+        <div className="mrowhead"><h2>Nouveautés musique</h2><Link className="linkbtn" to="/explorer">Voir tout</Link></div>
+        {news.length ? <div className="mscroll">{news.map((al) => <AlbumCard key={al.id} al={al} />)}</div> : <Empty>Les premières sorties arrivent bientôt.</Empty>}
       </section>
 
       <section>

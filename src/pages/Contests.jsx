@@ -1,8 +1,8 @@
 import { Link } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
-import { useDb, contestsOn, publicContests, contestState, contestResults } from '../lib/store'
+import { useDb, contestsOn, publicContests } from '../lib/store'
 import { Empty } from '../components/ui'
-import { Pic, stateLabel, timeLeft } from '../components/contest'
+import { ContestCard } from '../components/HomeBlocks'
 
 export default function Contests() {
   usePageMeta({ title: 'Concours et votes', description: 'Vote pour tes candidats préférés : concours, élections de miss, talents et événements. Chaque vote soutient le candidat et l’organisateur.' })
@@ -14,20 +14,7 @@ export default function Contests() {
       <h1 className="h1">Concours</h1>
       {list.length === 0 ? <Empty>Aucun concours en cours pour le moment.</Empty> : (
         <div className="cgrid">
-          {list.map((c) => {
-            const st = contestState(c)
-            const r = contestResults(db, c)
-            return (
-              <Link key={c.id} to={`/concours/${c.id}`} className="ccard">
-                <Pic path={c.coverPath} name={c.title} className="ccover" />
-                <div className="cbody">
-                  <span className={'cstate ' + st}>{stateLabel(c, st)}</span>
-                  <b>{c.title}</b>
-                  <span className="muted small">{st === 'closed' ? 'Résultats disponibles' : st === 'soon' ? 'Ouverture bientôt' : `Fin dans ${timeLeft(c.end)}`} · {r.list.length} candidats</span>
-                </div>
-              </Link>
-            )
-          })}
+          {list.map((c) => <ContestCard key={c.id} c={c} db={db} />)}
         </div>
       )}
     </>

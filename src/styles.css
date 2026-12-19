@@ -545,7 +545,7 @@ textarea{width:100%;font:inherit;color:inherit;background:var(--surface);border:
 .scanres.bad { background: #C21E3A; }
 .clipby a{color:inherit}
 /* Musique : rangées horizontales */
-.mrowsec{margin-top:6px}
+.mrowsec{margin-top:20px}
 .mrowhead{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
 .linkbtn{background:none;border:0;color:var(--violet,#8B5CF6);font:700 14px var(--body);cursor:pointer;padding:6px 0}
 .mscroll{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;padding:4px 2px 10px;margin:0 -16px;padding-left:16px;padding-right:16px;scrollbar-width:none}
@@ -563,3 +563,17 @@ textarea{width:100%;font:inherit;color:inherit;background:var(--surface);border:
 .clipvid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
 .clipart.hasvid .clipplay{inset:auto 10px 10px auto;margin:0;width:40px;height:40px}
 .clipart.hasvid .cliptag{bottom:auto;top:10px}
+/* Accueil : trois univers */
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:10px;margin:18px 0 22px}
+.tile{display:flex;flex-direction:column;gap:4px;padding:16px;border-radius:16px;color:#fff;text-decoration:none;border:1px solid rgba(255,255,255,.12);min-height:92px;justify-content:flex-end}
+.tile b{font:800 18px var(--head,inherit)}
+.tile span{font-size:12px;opacity:.92;line-height:1.3}
+@media (min-width:560px){.tile b{font-size:20px}.tile span{font-size:13px}}
+.tile.m{background:linear-gradient(135deg,#6D28D9,#8B5CF6)}
+.tile.c{background:linear-gradient(135deg,#0E7C86,#24C7C0)}
+.tile.b{background:linear-gradient(135deg,#B4237A,#E0529C)}
+.tile:hover{text-decoration:none;filter:brightness(1.06)}
+.mscroll.wide>.ccard{width:250px}
+.who{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:12px}
+.who>div{background:var(--surface2);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.who h3{margin:0}
