@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useApp } from '../lib/AppContext'
-import { useDb, useUser, owns, fcfa, mmss, coverUrl, purchasesOn, isClip, isFeatured, featsOf, clipPreviewUrl } from '../lib/store'
+import { useDb, useUser, myLikes, likeCount, toggleLike, owns, fcfa, mmss, coverUrl, purchasesOn, isClip, isFeatured, featsOf, clipPreviewUrl } from '../lib/store'
 import { Icon, Verified } from './Icon'
 
 /** Nom de l'artiste principal puis « feat. » et les artistes invités, chacun avec son lien. */
@@ -41,6 +41,36 @@ export function AddButton({ type, id, price, compact }) {
   )
 }
 
+/** Partage natif (ou copie du lien) d'un titre ou d'une sortie. */
+export async function shareLink(title, byline, path) {
+  const url = window.location.origin + path
+  const text = `Écoute « ${title} »${byline ? ' de ' + byline : ''} sur VibeStore`
+  try {
+    if (navigator.share) { await navigator.share({ title, text, url }); return 'Partagé' }
+    await navigator.clipboard.writeText(`${text} ${url}`)
+    return 'Lien copié'
+  } catch { return '' }
+}
+/** J'aime (sans compte) + partager pour un titre. */
+export function LikeShare({ t }) {
+  const db = useDb()
+  const user = useUser()
+  const [msg, setMsg] = useState('')
+  const liked = myLikes(db, user).includes(t.id)
+  const say = (m) => { setMsg(m); if (m) setTimeout(() => setMsg(''), 1800) }
+  return (
+    <span className="likeshare">
+      <button type="button" className={'lsbtn' + (liked ? ' on' : '')} aria-pressed={liked} aria-label={liked ? 'Retirer le j’aime' : 'J’aime'} onClick={async () => { try { await toggleLike(t.id) } catch (e) { say(e.message) } }}>
+        <Icon name="heart" size={18} fill={liked} /><span>{likeCount(db, t.id)}</span>
+      </button>
+      <button type="button" className="lsbtn" aria-label={`Partager ${t.title}`} onClick={async () => say(await shareLink(t.title, t.artist.name, `/sortie/${t.album.id}`))}>
+        <Icon name="share" size={18} />
+      </button>
+      {msg && <em className="lsmsg" role="status">{msg}</em>}
+    </span>
+  )
+}
+
 export function TrackRow({ t, showArtist = true }) {
   const { track, playing, play } = useApp()
   const on = track && track.id === t.id
@@ -57,6 +87,7 @@ export function TrackRow({ t, showArtist = true }) {
           <Link to={`/sortie/${t.album.id}`}>{t.album.title}</Link>
         </span>
       </div>
+      <LikeShare t={t} />
       <span className="dur">{mmss(t.duration)}</span>
       <AddButton type="track" id={t.id} price={t.price} compact />
     </li>
@@ -80,7 +111,7 @@ export function Empty({ children }) {
   return <p className="empty">{children}</p>
 }
 
-function youtubeId(u) {
+export function youtubeId(u) {
   const m = u.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([\w-]{11})/)
   return m ? m[1] : null
 }
@@ -105,7 +136,7 @@ export function MusicTabs() {
   return (
     <div className="mediaswitch" role="tablist" aria-label="Musique">
       <NavLink to="/explorer" role="tab">Catalogue</NavLink>
-      <NavLink to="/decouvrir" role="tab">Découvrir</NavLink>
+      <NavLink to="/decouvrir" role="tab">Clips</NavLink>
       <NavLink to="/sessions" role="tab">Sessions</NavLink>
       {user && <NavLink to="/bibliotheque" role="tab">Ma musique</NavLink>}
     </div>
@@ -119,7 +150,9 @@ export function ClipCard({ t }) {
   const feat = isFeatured(useDb(), t.id)
   const on = track && track.id === t.id
   // Aperçu vidéo : se lance tout seul (sans le son) dès que la carte est bien visible ; un appui ouvre le clip avec le son.
-  const src = clipPreviewUrl(t)
+  const nav = useNavigate()
+  const ytClip = !!t.videoUrl && !!youtubeId(t.videoUrl)
+  const src = ytClip ? '' : t.videoUrl || clipPreviewUrl(t)
   const vref = useRef(null)
   const [sound, setSound] = useState(false)
   // Un appui sur la vidéo active ou coupe le son, sans ouvrir de fenêtre. Un seul clip a le son à la fois.
@@ -149,7 +182,7 @@ export function ClipCard({ t }) {
   }, [src, clipView])
   return (
     <article className={'clipcard' + (on ? ' on' : '')}>
-      <button className={'clipart' + (src ? ' hasvid' : '')} type="button" onClick={() => (src ? toggleSound() : play(t))} aria-label={(src ? (sound ? 'Couper le son du clip ' : 'Activer le son du clip ') : on && playing ? 'Pause ' : 'Écouter l’extrait de ') + t.title}>
+      <button className={'clipart' + (src ? ' hasvid' : '')} type="button" onClick={() => (src ? toggleSound() : ytClip ? nav('/decouvrir?c=' + t.id) : play(t))} aria-label={(src ? (sound ? 'Couper le son du clip ' : 'Activer le son du clip ') : on && playing ? 'Pause ' : 'Écouter l’extrait de ') + t.title}>
         <Cover album={t.album} />
         {src && <video ref={vref} className="clipvid" src={src} muted loop playsInline preload="metadata" poster={coverUrl(t.album?.coverPath) || undefined} />}
         <span className="clipplay"><Icon name={src ? (sound ? 'volume' : 'mute') : on && playing ? 'pause' : 'play'} size={src ? 20 : 22} /></span>
@@ -158,7 +191,7 @@ export function ClipCard({ t }) {
       <div className="clipbody">
         <b>{t.title}</b>
         <span className="clipby"><ArtistNames t={t} /></span>
-        <AddButton type="track" id={t.id} price={t.price} />
+        {Number(t.price) > 0 && <AddButton type="track" id={t.id} price={t.price} />}
       </div>
     </article>
   )

@@ -52,7 +52,7 @@ export default function Notifications() {
             </li>
           ))}
         </ul>
-      ) : <Empty>Aucune notification pour le moment. <Link to="/decouvrir">Découvrir de la musique</Link></Empty>}
+      ) : <Empty>Aucune notification pour le moment. <Link to="/decouvrir">Regarder les clips</Link></Empty>}
     </>
   )
 }

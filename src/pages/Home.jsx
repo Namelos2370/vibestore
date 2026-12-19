@@ -24,7 +24,7 @@ export default function Home() {
           <p className="lead">Écoute et achète la musique des artistes d’ici, vote pour tes candidats préférés et réserve tes billets d’événements. Tout se paie par Mobile Money, à partir de {fcfa(MIN_PRICE)}.</p>
           <div className="row">
             <Link className="btn buy big" to="/compte">Créer mon compte gratuit</Link>
-            <Link className="btn ghost big" to="/decouvrir">Écouter maintenant</Link>
+            <Link className="btn ghost big" to="/decouvrir">Regarder les clips</Link>
           </div>
           <PoweredBy />
         </div>
@@ -74,7 +74,7 @@ export default function Home() {
       <section className="cta">
         <h2>Prêt à commencer ?</h2>
         <p className="muted">Crée ton compte gratuit en une minute : écoute, vote et achète tes billets.</p>
-        <div className="row"><Link className="btn buy big" to="/compte">Créer mon compte gratuit</Link><Link className="btn ghost big" to="/decouvrir">Découvrir</Link></div>
+        <div className="row"><Link className="btn buy big" to="/compte">Créer mon compte gratuit</Link><Link className="btn ghost big" to="/decouvrir">Regarder les clips</Link></div>
       </section>
     </>
   )

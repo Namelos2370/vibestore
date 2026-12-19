@@ -1,5 +1,5 @@
 import { usePageMeta } from '../lib/seo'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { isClip, purchaseMedia, useDb, useUser, createArtist, setArtistVerified, createRelease, makeClipPreview, lastPreviewWarning, updateArtist, updateRelease, updateTrack, deleteArtist, deleteRelease, deleteTrack, createPromo, setPromoActive, deletePromo, deleteNotification, updateSettings, togglePayment, currentCommission, fcfa, MIN_PRICE, openRequests, purchasesOn, livePayments } from '../lib/store'
 import { Empty } from '../components/ui'
@@ -7,11 +7,11 @@ import AdminContests from './AdminContests'
 import AdminEvents from './AdminEvents'
 import AdminWithdrawals from './AdminWithdrawals'
 import LyricsEditor from '../components/LyricsEditor'
-import { trackAudioUrl, announce } from '../lib/store'
+import { trackAudioUrl, announce, moderationComments, setCommentStatus, deleteComment } from '../lib/store'
 import { mmss } from '../lib/store'
 
 const COLORS = ['#8B5CF6', '#22D3C5', '#F472B6', '#F59E0B', '#60A5FA']
-const emptyRow = () => ({ title: '', price: 1000, duration: 200, audioName: '', file: null, lyrics: '', featIds: [] })
+const emptyRow = (clip) => ({ title: '', price: clip ? '' : 1000, duration: clip ? 0 : 200, audioName: '', file: null, lyrics: '', featIds: [], caption: '', link: '' })
 
 /** Choix des artistes en featuring sur un titre (musique ou clip) : un bouton par artiste, hors artiste principal. */
 function FeatPicker({ artists, mainId, value, onChange }) {
@@ -75,9 +75,9 @@ function ReleaseForm({ admin, artists, preset, media = 'sound' }) {
   const [artistId, setArtistId] = useState(preset || '')
   const [title, setTitle] = useState('')
   const [kind, setKind] = useState(media === 'clip' ? 'single' : 'album')
-  const [albumPrice, setAlbumPrice] = useState(3000)
+  const [albumPrice, setAlbumPrice] = useState(media === 'clip' ? '' : 3000)
   const [color, setColor] = useState(COLORS[0])
-  const [rows, setRows] = useState([emptyRow()])
+  const [rows, setRows] = useState([emptyRow(media === 'clip')])
   const [cover, setCover] = useState(null)
   const [videoUrl, setVideoUrl] = useState('')
   const [videoFile, setVideoFile] = useState(null)
@@ -104,7 +104,7 @@ function ReleaseForm({ admin, artists, preset, media = 'sound' }) {
     setBusy(true)
     try {
       await createRelease(admin, { artistId: artistId || preset, title, kind, albumPrice, color, tracks: rows, cover, videoUrl, videoFile, media })
-      setTitle(''); setRows([emptyRow()]); setCover(null); setVideoUrl(''); setVideoFile(null); setCoverKey((k) => k + 1)
+      setTitle(''); setRows([emptyRow(clip)]); setCover(null); setVideoUrl(''); setVideoFile(null); setCoverKey((k) => k + 1)
       setOk((clip ? 'Clip publié' : 'Son publié') + ' pour ' + (artists.find((a) => a.id === (artistId || preset))?.name || 'l’artiste') + '.')
       if (clip && lastPreviewWarning) setErr(lastPreviewWarning)
     } catch (x) { setErr(x.message) } finally { setBusy(false) }
@@ -113,7 +113,7 @@ function ReleaseForm({ admin, artists, preset, media = 'sound' }) {
   return (
     <form className="panel form" onSubmit={submit}>
       <h2>{clip ? 'Ajouter un clip pour un artiste' : 'Ajouter un son pour un artiste'}</h2>
-      <p className="muted small">{clip ? 'Le clip est publié dans l’espace Clips. Le public écoute gratuitement un extrait de 30 s (le son du clip) ; l’acheteur reçoit le clip complet.' : 'Le son est publié directement dans l’espace Sons, sans étape de validation.'}</p>
+      <p className="muted small">{clip ? 'Le clip apparaît dans le fil Clips : tout le monde le regarde en entier, le like, le commente et le partage. Il est gratuit par défaut ; mets un prix seulement si tu veux le vendre en plus.' : 'Le son est publié directement dans l’espace Sons, sans étape de validation.'}</p>
       <div className="row wrap">
         <label className="field grow2"><span>Artiste</span>
           <select id="rartist" required value={artistId} onChange={(e) => setArtistId(e.target.value)}>
@@ -128,8 +128,8 @@ function ReleaseForm({ admin, artists, preset, media = 'sound' }) {
       <div className="row wrap">
         <label className="field grow2"><span>{clip ? 'Titre du clip ou du pack' : 'Titre de la sortie'}</span><input id="rtitle" value={title} onChange={(e) => setTitle(e.target.value)} /></label>
         {kind === 'album' && (
-          <label className="field grow"><span>Prix du {clip ? 'pack' : 'album'} (min. {fcfa(min)})</span>
-            <input id="aprice" type="number" min={min} step="100" value={albumPrice} onChange={(e) => setAlbumPrice(e.target.value)} />
+          <label className="field grow"><span>Prix du {clip ? 'pack (vide = gratuit)' : 'album'} (min. {fcfa(min)})</span>
+            <input id="aprice" type="number" min={clip ? 0 : min} step="100" placeholder={clip ? 'Gratuit' : ''} value={albumPrice} onChange={(e) => setAlbumPrice(e.target.value)} />
           </label>
         )}
       </div>
@@ -151,20 +151,24 @@ function ReleaseForm({ admin, artists, preset, media = 'sound' }) {
       {shown.map((r, i) => (
         <div key={i} className="row wrap trow">
           <label className="field grow2"><span>{clip ? 'Clip' : 'Titre'} {i + 1}</span><input id={'tt' + i} value={r.title} onChange={upd(i, 'title')} /></label>
-          <label className="field"><span>Prix (FCFA, min. {min})</span><input id={'tp' + i} type="number" min={min} step="100" value={r.price} onChange={upd(i, 'price')} /></label>
-          <label className="field"><span>Durée (s, auto avec un fichier)</span><input id={'td' + i} type="number" min="30" value={r.duration} onChange={upd(i, 'duration')} /></label>
+          <label className="field"><span>{clip ? `Prix (vide = gratuit, sinon min. ${min})` : `Prix (FCFA, min. ${min})`}</span><input id={'tp' + i} type="number" min={clip ? 0 : min} step="100" value={r.price} placeholder={clip ? 'Gratuit' : ''} onChange={upd(i, 'price')} /></label>
+          {!clip && <label className="field"><span>Durée (s, auto avec un fichier)</span><input id={'td' + i} type="number" min="30" value={r.duration} onChange={upd(i, 'duration')} /></label>}
+          {clip && <label className="field" style={{ flexBasis: '100%' }}><span>Description du clip (facultatif, {300 - (r.caption || '').length} caractères restants)</span><textarea id={'tc' + i} rows={3} maxLength={300} value={r.caption} placeholder="Ex. Nouveau single, disponible partout. #afrobeat" onChange={upd(i, 'caption')} /></label>}
           <label className="field grow2"><span>{clip ? 'Fichier vidéo du clip (MP4, 50 Mo max)' : 'Fichier audio (MP3, M4A ou WAV)'}{r.audioName ? ` : ${r.audioName}` : ''}</span>
             <input id={'ta' + i} type="file" accept={clip ? 'video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm' : 'audio/*,.mp3,.m4a,.wav'} onChange={pickAudio(i)} />
           </label>
           <FeatPicker artists={artists} mainId={artistId || preset} value={r.featIds || []} onChange={(v) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, featIds: v } : x)))} />
+          {clip && <label className="field grow2"><span>… ou lien YouTube du clip (sans limite de taille)</span><input id={'tl' + i} type="url" placeholder="https://youtu.be/…" value={r.link} onChange={upd(i, 'link')} /></label>}
           {!clip && <div className="grow2" style={{ flexBasis: '100%' }}>
             <LyricsEditor value={r.lyrics} onChange={(v) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, lyrics: v } : x)))}
               getSrc={async () => (r.file ? URL.createObjectURL(r.file) : null)} />
           </div>}
         </div>
       ))}
-      {kind === 'album' && <button className="btn small ghost" type="button" onClick={() => setRows([...rows, emptyRow()])}>+ Ajouter {clip ? 'un clip' : 'un titre'}</button>}
-      <p className="muted small">Le fichier complet est stocké en privé (accessible seulement après achat). La durée et l’extrait gratuit de 30 s sont créés automatiquement{clip ? ' à partir du son du clip : le clip complet reste privé et n’est visible que par l’acheteur' : ''}. Sans fichier, un son de test est utilisé. Taille maximum : 50 Mo par titre.</p>
+      {kind === 'album' && <button className="btn small ghost" type="button" onClick={() => setRows([...rows, emptyRow(clip)])}>+ Ajouter {clip ? 'un clip' : 'un titre'}</button>}
+      {clip
+        ? <p className="muted small">La vidéo est publique (c’est un fil à regarder). Compresse-la en 720p, 50 Mo maximum, ou colle un lien YouTube pour les vidéos plus lourdes.</p>
+        : <p className="muted small">Le fichier complet est stocké en privé (accessible seulement après achat). La durée et l’extrait gratuit de 30 s sont créés automatiquement. Sans fichier, un son de test est utilisé. Taille maximum : 50 Mo par titre.</p>}
       {err && <p className="err" role="alert">{err}</p>}
       {ok && <p className="ok" role="status">{ok}</p>}
       <button className="btn buy" type="submit" disabled={busy}>{busy ? 'Envoi en cours…' : clip ? 'Publier le clip' : 'Publier le son'}</button>
@@ -268,7 +272,9 @@ function CatalogManager({ admin, onSheet, mode = 'artists' }) {
                             {isEd('track', t.id) ? (
                               <div className="row wrap">
                                 <label className="field grow2"><span>Titre</span>{field('title')}</label>
-                                <label className="field"><span>Prix (min. {db.settings.minPrice})</span>{field('price', { type: 'number', min: db.settings.minPrice, step: 100 })}</label>
+                                <label className="field"><span>{isClip(t) ? `Prix (0 = gratuit, sinon min. ${db.settings.minPrice})` : `Prix (min. ${db.settings.minPrice})`}</span>{field('price', { type: 'number', min: isClip(t) ? 0 : db.settings.minPrice, step: 100 })}</label>
+                                {isClip(t) && <label className="field" style={{ flexBasis: '100%' }}><span>Description du clip</span><textarea rows={3} maxLength={300} value={edit.f.caption || ''} onChange={(e) => setEdit({ ...edit, f: { ...edit.f, caption: e.target.value } })} /></label>}
+                                {isClip(t) && <label className="field" style={{ flexBasis: '100%' }}><span>Lien de la vidéo (YouTube ou MP4), à changer seulement si besoin</span>{field('link', { type: 'url', placeholder: t.videoUrl || 'https://youtu.be/…' })}</label>}
                                 <FeatPicker artists={db.artists} mainId={t.artistId} value={edit.f.featIds || []} onChange={(v) => setEdit({ ...edit, f: { ...edit.f, featIds: v } })} />
                                 {!isClip(t) && <div style={{ flexBasis: '100%' }}>
                                   <LyricsEditor value={edit.f.lyrics || ''} onChange={(v) => setEdit({ ...edit, f: { ...edit.f, lyrics: v } })} getSrc={() => trackAudioUrl({ ...t, artist: a }, 'full')} />
@@ -278,9 +284,9 @@ function CatalogManager({ admin, onSheet, mode = 'artists' }) {
                               </div>
                             ) : (
                               <div className="row wrap mrow">
-                                <div className="tmeta grow"><span>{t.title}{(t.featIds || []).length > 0 && ' (feat. ' + t.featIds.map((id) => db.artists.find((x) => x.id === id)?.name).filter(Boolean).join(', ') + ')'}{hidden(t) && <span className="badge"> Masqué</span>} · {fcfa(t.price)} · {mmss(t.duration)}{t.audioPath ? '' : isClip(t) ? ' · clip de test' : ' · son de test'}{t.lyrics ? ' · paroles' : ''}</span></div>
+                                <div className="tmeta grow"><span>{t.title}{(t.featIds || []).length > 0 && ' (feat. ' + t.featIds.map((id) => db.artists.find((x) => x.id === id)?.name).filter(Boolean).join(', ') + ')'}{hidden(t) && <span className="badge"> Masqué</span>} · {t.price ? fcfa(t.price) : 'Gratuit'} · {mmss(t.duration)}{t.audioPath ? '' : isClip(t) ? ' · clip de test' : ' · son de test'}{t.lyrics ? ' · paroles' : ''}</span></div>
                                 {isClip(t) && t.audioPath && <button className="btn small ghost" type="button" disabled={busyPrev === t.id} onClick={async () => { setBusyPrev(t.id); try { await makeClipPreview(admin, t.id); window.alert('Aperçu vidéo créé.') } catch (x) { window.alert(x.message) } finally { setBusyPrev('') } }}>{busyPrev === t.id ? 'Création…' : t.previewVideoPath ? 'Refaire l’aperçu' : 'Aperçu vidéo'}</button>}
-                                <button className="btn small ghost" type="button" onClick={() => setEdit({ kind: 'track', id: t.id, f: { title: t.title, price: t.price, lyrics: t.lyrics || '', featIds: t.featIds || [] } })}>Modifier</button>
+                                <button className="btn small ghost" type="button" onClick={() => setEdit({ kind: 'track', id: t.id, f: { title: t.title, price: t.price, lyrics: t.lyrics || '', featIds: t.featIds || [], caption: t.caption || '', link: '' } })}>Modifier</button>
                                 <button className="btn small ghost" type="button" onClick={() => run(() => updateTrack(admin, t.id, { title: t.title, price: t.price, status: st(t), lyrics: t.lyrics }))}>{hidden(t) ? 'Réafficher' : 'Masquer'}</button>
                                 <button className="btn small ghost danger" type="button" onClick={() => ask(`Supprimer « ${t.title} » définitivement, avec son fichier et son annonce ?`) && run(() => deleteTrack(admin, t.id))}>Supprimer</button>
                               </div>
@@ -399,10 +405,41 @@ function PromoManager({ admin, db }) {
   )
 }
 
+function CommentModeration({ admin, db }) {
+  const [rows, setRows] = useState(null)
+  const [err, setErr] = useState('')
+  const load = () => moderationComments(admin).then(setRows).catch((e) => setErr(e.message))
+  useEffect(() => { load() }, []) // eslint-disable-line
+  const title = (id) => (db.tracks.find((t) => t.id === id) || {}).title || 'Clip supprimé'
+  const act = async (fn) => { try { await fn(); await load() } catch (e) { setErr(e.message) } }
+  if (!rows) return <Empty>{err || 'Chargement…'}</Empty>
+  const sorted = [...rows].sort((a, b) => (b.reports > 0) - (a.reports > 0) || b.at - a.at)
+  return (
+    <section>
+      <h2>Commentaires des clips</h2>
+      <p className="muted">Les commentaires signalés par trois personnes sont masqués automatiquement. Les plus signalés apparaissent en premier.</p>
+      {err && <p className="err" role="alert">{err}</p>}
+      {sorted.length ? (
+        <ul className="tracks">{sorted.map((c) => (
+          <li key={c.id} className="track simple">
+            <div className="tmeta grow">
+              <b>{c.author}</b>
+              <span>{c.body}</span>
+              <span>{title(c.trackId)} · {c.reports} signalement(s) · {c.status === 'hidden' ? 'Masqué' : 'Visible'}</span>
+            </div>
+            <button className="btn small ghost" type="button" onClick={() => act(() => setCommentStatus(admin, c.id, c.status === 'hidden' ? 'visible' : 'hidden'))}>{c.status === 'hidden' ? 'Rétablir' : 'Masquer'}</button>
+            <button className="btn small ghost danger" type="button" onClick={() => window.confirm('Supprimer ce commentaire ?') && act(() => deleteComment(c.id))}>Supprimer</button>
+          </li>
+        ))}</ul>
+      ) : <Empty>Aucun commentaire pour le moment.</Empty>}
+    </section>
+  )
+}
+
 const ADMIN_GROUPS = [
   { id: 'pilotage', label: 'Aperçu', tabs: [['apercu', 'Aperçu']] },
   { id: 'artistes', label: 'Artistes', tabs: [['artistes', 'Artistes']] },
-  { id: 'catalogue', label: 'Catalogue', tabs: [['sons', 'Sons'], ['clips', 'Clips'], ['promos', 'Publicités']] },
+  { id: 'catalogue', label: 'Catalogue', tabs: [['sons', 'Sons'], ['clips', 'Clips'], ['commentaires', 'Commentaires'], ['promos', 'Publicités']] },
   { id: 'concours', label: 'Concours', tabs: [['concours', 'Concours']] },
   { id: 'billetterie', label: 'Billetterie', tabs: [['billetterie', 'Billetterie']] },
   { id: 'communaute', label: 'Membres', tabs: [['inscrits', 'Inscrits'], ['demandes', 'Demandes'], ['annonces', 'Annonces']] },
@@ -467,6 +504,7 @@ export default function Admin() {
       )}
 
       {tab === 'promos' && <PromoManager admin={user} db={db} />}
+      {tab === 'commentaires' && <CommentModeration admin={user} db={db} />}
 
       {tab === 'sons' && (
         <>

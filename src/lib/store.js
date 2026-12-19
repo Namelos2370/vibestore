@@ -80,6 +80,7 @@ let db = REMOTE ? emptyDb() : load()
 if (!db.notifications) db.notifications = []
 if (!db.likes) db.likes = []
 if (!db.likeCounts) db.likeCounts = {}
+if (!db.comments) db.comments = []
 if (!db.priv) db.priv = {}
 if (!db.notes) db.notes = {}
 if (!db.invites) db.invites = {}
@@ -308,6 +309,21 @@ export function createArtist(admin, { name, contact, genre, bio }) {
   return { artist, email, tempPassword }
 }
 
+/** Prix d'un clip : vide ou 0 = gratuit ; sinon au moins le minimum. */
+const clipPrice = (v) => { const n = Number(v); return !v || !n ? 0 : n }
+const priceOk = (n, min, isClip) => (isClip && !Number(n)) || Number(n) >= min
+/** Durée (secondes) d'une vidéo locale, lue dans ses métadonnées sans la décoder. */
+function videoDuration(file) {
+  return new Promise((resolve) => {
+    const v = document.createElement('video'), url = URL.createObjectURL(file)
+    const done = (n) => { URL.revokeObjectURL(url); resolve(n) }
+    v.preload = 'metadata'; v.onloadedmetadata = () => done(Math.round(v.duration) || 0); v.onerror = () => done(0)
+    v.src = url
+  })
+}
+/** Adresse d'un clip : lien YouTube/MP4 tel quel. */
+const cleanLink = (s) => String(s || '').trim().slice(0, 400)
+
 /** Ajoute une sortie (album ou single) et ses titres pour un artiste. Publiée tout de suite, sans validation. */
 export function createRelease(admin, { artistId, title, kind, albumPrice, color, tracks, cover, videoUrl, videoFile, media = 'sound' }) {
   if (REMOTE) return remoteCreateRelease(admin, { artistId, title, kind, albumPrice, color, tracks, cover, videoUrl, videoFile, media })
@@ -318,16 +334,18 @@ export function createRelease(admin, { artistId, title, kind, albumPrice, color,
   const list = tracks.filter((t) => t.title.trim())
   if (!list.length) throw new Error('Ajoute au moins un titre.')
   const min = db.settings.minPrice
-  for (const t of list) if (!(Number(t.price) >= min)) throw new Error(`Le prix minimum est de ${min} FCFA par titre.`)
-  if (kind === 'album' && !(Number(albumPrice) >= min)) throw new Error(`Le prix minimum est de ${min} FCFA pour l’album.`)
+  const isClipRel = media === 'clip'
+  for (const t of list) if (!priceOk(t.price, min, isClipRel)) throw new Error(`Le prix minimum est de ${min} FCFA par titre (laisse vide pour un clip gratuit).`)
+  if (kind === 'album' && !priceOk(albumPrice, min, isClipRel)) throw new Error(`Le prix minimum est de ${min} FCFA pour l’album.`)
   const alId = uid('al-')
   const final = kind === 'single' ? list.slice(0, 1) : list
-  const price = kind === 'album' ? Number(albumPrice) : Number(final[0].price)
+  const price = kind === 'album' ? (isClipRel ? clipPrice(albumPrice) : Number(albumPrice)) : (isClipRel ? clipPrice(final[0].price) : Number(final[0].price))
   db.albums.push({ id: alId, artistId: artist.id, title: title.trim(), kind, color, price, videoUrl: (videoUrl || '').trim(), status: 'approved', createdAt: Date.now() })
   final.forEach((t, i) =>
     db.tracks.push({
       id: uid('t-'), albumId: alId, artistId: artist.id, title: t.title.trim(),
-      duration: Number(t.duration) || 180, price: Number(t.price), seed: Math.floor(Math.random() * 90) + 10 + i,
+      duration: Number(t.duration) || 180, price: media === 'clip' ? clipPrice(t.price) : Number(t.price), seed: Math.floor(Math.random() * 90) + 10 + i,
+      videoUrl: media === 'clip' ? (cleanLink(t.link) || (t.file ? URL.createObjectURL(t.file) : '')) : '', caption: media === 'clip' ? String(t.caption || '').trim().slice(0, 300) : '',
       audioName: t.audioName || (media === 'clip' ? 'clip.mp4' : ''), featIds: cleanFeats(t.featIds, artist.id), media: media === 'clip' ? 'clip' : 'sound', lyrics: media === 'clip' ? '' : t.lyrics || '', status: 'approved', plays: 0,
     })
   )
@@ -377,7 +395,7 @@ const must = ({ data, error }) => { if (error) throw new Error(frError(error.mes
 
 const mapArtist = (a) => ({ photoPath: a.photo_path || '', city: a.city || '', links: a.links || {}, verified: !!a.verified, id: a.id, userId: a.user_id, name: a.name, genre: a.genre, bio: a.bio, status: a.status, account: a.account, createdAt: ms(a.created_at) })
 const mapAlbum = (r) => ({ coverPath: r.cover_path, videoUrl: r.video_url || '', id: r.id, artistId: r.artist_id, title: r.title, kind: r.kind, color: r.color, price: r.price, status: r.status, createdAt: ms(r.created_at) })
-const mapTrack = (t) => ({ media: t.media === 'clip' ? 'clip' : 'sound', lyrics: t.lyrics || '', id: t.id, albumId: t.release_id, artistId: t.artist_id, title: t.title, duration: t.duration, price: t.price, seed: t.seed, audioName: t.audio_name, audioPath: t.audio_path, previewPath: t.preview_path, status: t.status, plays: t.plays, featIds: Array.isArray(t.feat_ids) ? t.feat_ids : [], previewVideoPath: t.preview_video_path || '' })
+const mapTrack = (t) => ({ media: t.media === 'clip' ? 'clip' : 'sound', lyrics: t.lyrics || '', id: t.id, albumId: t.release_id, artistId: t.artist_id, title: t.title, duration: t.duration, price: t.price, seed: t.seed, audioName: t.audio_name, audioPath: t.audio_path, previewPath: t.preview_path, status: t.status, plays: t.plays, featIds: Array.isArray(t.feat_ids) ? t.feat_ids : [], previewVideoPath: t.preview_video_path || '', videoUrl: t.video_url || '', caption: t.caption || '' })
 const mapPurchase = (p) => ({ id: p.id, userId: p.user_id, itemType: p.item_type === 'release' ? 'album' : 'track', itemId: p.item_id, artistId: p.artist_id, amount: p.amount, commissionPct: Number(p.commission_pct), method: p.method, status: p.status || 'paid', at: ms(p.created_at) })
 const mapSettings = (s) => ({
   commissionPct: Number(s.commission_pct), promoCommissionPct: Number(s.promo_commission_pct), promoMonths: s.promo_months,
@@ -420,7 +438,7 @@ export function refresh() {
         await supabase.from('likes').upsert(g.map((id) => ({ user_id: session.user.id, track_id: id })), { onConflict: 'user_id,track_id', ignoreDuplicates: true })
         setGuestLikes([])
       }
-      const [st, ar, re, tr, pu, pr, no, lk, lc, ap, an, po, rq, iv, pm, cc, ce, bo, ct, cd, cv, cp, cy, tl, ca, ev, tt, tk, ep, ey, ts, wd, wl] = await Promise.all([
+      const [st, ar, re, tr, pu, pr, no, lk, lc, ap, an, po, rq, iv, pm, cc, ce, bo, ct, cd, cv, cp, cy, tl, ca, ev, tt, tk, ep, ey, ts, wd, wl, cn] = await Promise.all([
         supabase.from('settings').select('*').eq('id', 1).maybeSingle(),
         supabase.from('artists').select('*').order('created_at'),
         supabase.from('releases').select('*').order('created_at'),
@@ -454,6 +472,7 @@ export function refresh() {
         supabase.rpc('ticket_sold'),
         session ? supabase.from('withdrawals').select('*').order('created_at', { ascending: false }).limit(500) : Promise.resolve({ data: [] }),
         session ? supabase.rpc('wallet_summary') : Promise.resolve({ data: null }),
+        supabase.rpc('clip_comment_counts'),
       ])
       if (tr.error && ar.error && re.error) throw new Error('Hors connexion')
       const next = emptyDb()
@@ -484,6 +503,7 @@ export function refresh() {
       next.eventPayouts = (ey.data || []).map((r) => ({ id: r.id, eventId: r.event_id, amount: r.amount, method: r.method, note: r.note, at: ms(r.created_at) }))
       next.withdrawals = (wd.data || []).map((r) => ({ id: r.id, ownerId: r.owner_id, amount: r.amount, method: r.method, number: r.number, status: r.status, note: r.note || '', at: ms(r.created_at), doneAt: r.processed_at ? ms(r.processed_at) : 0 }))
       next.wallet = wl.data || null
+      next.commentCounts = Object.fromEntries((cn.data || []).map((r) => [r.track_id, Number(r.n)]))
       next.sold = Object.fromEntries((ts.data || []).map((r) => [r.type_id, Number(r.sold)]))
       next.tally = Object.fromEntries((tl.data || []).map((r) => [r.candidate_id, Number(r.votes)]))
       next.invites = Object.fromEntries((iv.data || []).map((r) => [r.artist_id, r.email]))
@@ -590,12 +610,13 @@ async function remoteCreateRelease(admin, { artistId, title, kind, albumPrice, c
   const list = tracks.filter((t) => t.title.trim())
   if (!list.length) throw new Error('Ajoute au moins un titre.')
   const min = db.settings.minPrice
-  for (const t of list) if (!(Number(t.price) >= min)) throw new Error(`Le prix minimum est de ${min} FCFA par titre.`)
-  if (kind === 'album' && !(Number(albumPrice) >= min)) throw new Error(`Le prix minimum est de ${min} FCFA pour l’album.`)
+  const isClipRel = media === 'clip'
+  for (const t of list) if (!priceOk(t.price, min, isClipRel)) throw new Error(`Le prix minimum est de ${min} FCFA par titre (laisse vide pour un clip gratuit).`)
+  if (kind === 'album' && !priceOk(albumPrice, min, isClipRel)) throw new Error(`Le prix minimum est de ${min} FCFA pour l’album.`)
   const final = kind === 'single' ? list.slice(0, 1) : list
-  const price = kind === 'album' ? Number(albumPrice) : Number(final[0].price)
+  const price = kind === 'album' ? (isClipRel ? clipPrice(albumPrice) : Number(albumPrice)) : (isClipRel ? clipPrice(final[0].price) : Number(final[0].price))
   for (const t of final) {
-    if (media === 'clip' && !t.file) throw new Error(`Ajoute le fichier vidéo (MP4) du clip « ${t.title.trim()} ».`)
+    if (media === 'clip' && !t.file && !cleanLink(t.link)) throw new Error(`Ajoute la vidéo (fichier MP4 ou lien YouTube) du clip « ${t.title.trim()} ».`)
     if (t.file) {
       const vid = /^video\//.test(t.file.type) || /\.(mp4|m4v|mov|webm)$/i.test(t.file.name)
       if (media === 'clip' && !vid) throw new Error(`« ${t.file.name} » n’est pas une vidéo. Les clips demandent un fichier MP4.`)
@@ -607,7 +628,20 @@ async function remoteCreateRelease(admin, { artistId, title, kind, albumPrice, c
   for (const t of final) {
     const id = crypto.randomUUID()
     const row = { id, media: media === 'clip' ? 'clip' : 'sound', title: t.title.trim(), price: Number(t.price), duration: Number(t.duration) || 180, audio_name: t.audioName || '', lyrics: media === 'clip' ? '' : t.lyrics || '', feat_ids: cleanFeats(t.featIds, artistId), audio_path: null, preview_path: null }
-    if (t.file) {
+    if (media === 'clip') {
+      // Clip du fil : vidéo publique (fichier envoyé dans le bucket videos, ou lien YouTube), légende, prix optionnel.
+      let vurl = cleanLink(t.link), duration = Number(t.duration) || 0
+      if (t.file) {
+        if (t.file.size > 50 * 1024 * 1024) throw new Error('Clip trop lourd (50 Mo maximum). Compresse-le en 720p ou utilise un lien YouTube.')
+        duration = (await videoDuration(t.file)) || duration
+        const ext = (t.file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4'
+        const vpath = `clips/${id}.${ext}`
+        const upv = await supabase.storage.from('videos').upload(vpath, t.file, { contentType: t.file.type || 'video/mp4', upsert: true })
+        if (upv.error) throw new Error(/exceeded|too large|size/i.test(upv.error.message) ? 'Clip trop lourd (50 Mo maximum). Compresse-le ou utilise un lien YouTube.' : 'Envoi du clip impossible : ' + frError(upv.error.message))
+        vurl = supabase.storage.from('videos').getPublicUrl(vpath).data.publicUrl
+      }
+      Object.assign(row, { price: clipPrice(t.price), video_url: vurl, caption: String(t.caption || '').trim().slice(0, 300), duration: duration || 30, audio_name: t.file ? t.file.name : '' })
+    } else if (t.file) {
       const { duration, preview } = await analyseAudio(t.file)
       const ext = (t.file.name.split('.').pop() || 'mp3').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp3'
       const previewPath = `${id}/preview.wav`
@@ -643,14 +677,14 @@ async function remoteCreateRelease(admin, { artistId, title, kind, albumPrice, c
   if (ins.error) {
     // Publication ratée : on ne laisse ni sortie vide ni fichier orphelin.
     await supabase.from('releases').delete().eq('id', rel.id)
-    await removeFiles(prepared.map((r) => ({ audioPath: r.audio_path, previewPath: r.preview_path })), [{ coverPath, videoUrl: video }])
+    await removeFiles(prepared.map((r) => ({ audioPath: r.audio_path, previewPath: r.preview_path, videoUrl: r.video_url })), [{ coverPath, videoUrl: video }])
     throw new Error(frError(ins.error.message))
   }
   await refresh()
   lastPreviewWarning = ''
   if (media === 'clip') {
     for (const r of prepared) {
-      if (!r.audio_path) continue
+      if (!r.audio_path || r.video_url) continue
       try { await makeClipPreview(admin, r.id) } catch (x) { lastPreviewWarning = 'Le clip est publié, mais son aperçu vidéo n’a pas pu être créé (' + x.message + '). Réessaie avec « Aperçu vidéo » sur le clip.' }
     }
   }
@@ -744,15 +778,18 @@ export async function updateRelease(admin, id, { title, price, color, status, vi
   if (move) db.tracks.filter((t) => t.albumId === id).forEach((t) => { t.artistId = artistId })
   save()
 }
-export async function updateTrack(admin, id, { title, price, status, lyrics, featIds }) {
+export async function updateTrack(admin, id, { title, price, status, lyrics, featIds, caption, link }) {
   requireAdmin(admin)
   if (!(title || '').trim()) throw new Error('Le titre ne peut pas être vide.')
-  checkPrice(price, 'par titre')
+  const clipTrack = isClip(db.tracks.find((t) => t.id === id))
+  if (clipTrack && !Number(price)) price = 0; else checkPrice(price, 'par titre')
   const row = { title: title.trim(), price: Number(price), status: cleanStatus(status), lyrics: lyrics || '' }
+  if (caption !== undefined) row.caption = String(caption || '').trim().slice(0, 300)
+  if (clipTrack && link !== undefined && cleanLink(link)) row.video_url = cleanLink(link)
   if (featIds !== undefined) { const cur = db.tracks.find((t) => t.id === id); row.feat_ids = cleanFeats(featIds, cur && cur.artistId) }
   if (REMOTE) { must(await supabase.from('tracks').update(row).eq('id', id).select()); return refresh() }
-  const { feat_ids, ...local } = row
-  Object.assign(db.tracks.find((t) => t.id === id), local, feat_ids ? { featIds: feat_ids } : {}); save()
+  const { feat_ids, video_url, ...local } = row
+  Object.assign(db.tracks.find((t) => t.id === id), local, feat_ids ? { featIds: feat_ids } : {}, video_url ? { videoUrl: video_url } : {}); save()
 }
 const SOLD = 'Des ventes existent : masque-le plutôt que de le supprimer, pour que les acheteurs gardent leur musique.'
 /** Chemin d'un fichier du stockage à partir de son adresse publique (null si c'est un lien externe, comme YouTube). */
@@ -765,7 +802,7 @@ async function removeFiles(tracks, releases = [], artists = []) {
   const audio = tracks.map((t) => t.audioPath).filter(Boolean)
   const prev = tracks.map((t) => t.previewPath).filter(Boolean)
   const covers = [...releases.map((r) => r.coverPath), ...artists.map((a) => a.photoPath)].filter((x) => x && !/^data:|^https?:/.test(x))
-  const videos = releases.map((r) => storagePathOf(r.videoUrl, 'videos')).filter(Boolean)
+  const videos = [...releases, ...tracks].map((r) => storagePathOf(r.videoUrl, 'videos')).filter(Boolean)
   if (audio.length) await supabase.storage.from('audio').remove(audio)
   if (prev.length) await supabase.storage.from('previews').remove(prev)
   if (covers.length) await supabase.storage.from('covers').remove(covers)
@@ -916,6 +953,73 @@ export function pruneGuestLikes(validIds) {
 }
 export function myLikes(d, user) { return user ? d.likes.filter((l) => l.userId === user.id).map((l) => l.trackId) : guestLikes() }
 export function likeCount(d, trackId) { return d.likeCounts[trackId] || 0 }
+
+/* ---------- Commentaires des clips ---------- */
+export const commentCount = (d, trackId) => (REMOTE ? (d.commentCounts || {})[trackId] || 0 : (d.comments || []).filter((c) => c.trackId === trackId && c.status === 'visible').length)
+const mapComment = (r, uid) => ({ id: r.id, trackId: r.track_id, userId: r.user_id, author: r.author, body: r.body, status: r.status, reports: r.reports || 0, at: ms(r.created_at), mine: !!uid && r.user_id === uid })
+/** Commentaires d'un clip (les plus récents d'abord). Le public ne voit que les visibles ; l'auteur voit aussi les siens masqués. */
+export async function loadComments(trackId) {
+  if (REMOTE) {
+    const { data, error } = await supabase.from('clip_comments').select('*').eq('track_id', trackId).order('created_at', { ascending: false }).limit(100)
+    if (error) throw new Error(frError(error.message))
+    return (data || []).map((r) => mapComment(r, me && me.id))
+  }
+  const u = db.users.find((x) => x.id === sessionId())
+  return db.comments.filter((c) => c.trackId === trackId && (c.status === 'visible' || (u && c.userId === u.id))).sort((a, b) => b.at - a.at).map((c) => ({ ...c, mine: !!u && c.userId === u.id }))
+}
+export async function addComment(trackId, body) {
+  const text = String(body || '').trim()
+  if (REMOTE) {
+    if (!me) throw new Error('Connecte-toi pour commenter.')
+    const { error } = await supabase.rpc('add_clip_comment', { p_track: trackId, p_body: text })
+    if (error) throw new Error(frError(error.message))
+    return refresh()
+  }
+  const u = db.users.find((x) => x.id === sessionId())
+  if (!u) throw new Error('Connecte-toi pour commenter.')
+  if (!text) throw new Error('Écris ton commentaire.')
+  if (text.length > 300) throw new Error('Commentaire trop long (300 caractères maximum).')
+  if (db.comments.filter((c) => c.userId === u.id && Date.now() - c.at < 60000).length >= 3) throw new Error('Doucement : attends une minute avant de commenter à nouveau.')
+  db.comments.push({ id: uid('cm-'), trackId, userId: u.id, author: (u.name || '').trim() || 'Membre', body: text, status: 'visible', reports: 0, reporters: [], at: Date.now() })
+  save()
+}
+export async function reportComment(id) {
+  if (REMOTE) {
+    if (!me) throw new Error('Connecte-toi pour signaler.')
+    const { error } = await supabase.rpc('report_clip_comment', { p_id: id })
+    if (error) throw new Error(frError(error.message))
+    return refresh()
+  }
+  const u = db.users.find((x) => x.id === sessionId())
+  if (!u) throw new Error('Connecte-toi pour signaler.')
+  const c = db.comments.find((x) => x.id === id)
+  if (!c) return
+  c.reporters = c.reporters || []
+  if (c.reporters.includes(u.id)) return
+  c.reporters.push(u.id); c.reports = c.reporters.length
+  if (c.reports >= 3) c.status = 'hidden'
+  save()
+}
+/** Suppression par l'auteur ou par l'équipe. */
+export async function deleteComment(id) {
+  if (REMOTE) { const { error } = await supabase.from('clip_comments').delete().eq('id', id); if (error) throw new Error(frError(error.message)); return refresh() }
+  db.comments = db.comments.filter((c) => c.id !== id); save()
+}
+/** Modération : liste récente (signalés d'abord), pour l'équipe. */
+export async function moderationComments(admin) {
+  requireAdmin(admin)
+  if (REMOTE) {
+    const { data, error } = await supabase.from('clip_comments').select('*').order('created_at', { ascending: false }).limit(200)
+    if (error) throw new Error(frError(error.message))
+    return (data || []).map((r) => mapComment(r, null))
+  }
+  return [...db.comments].sort((a, b) => b.at - a.at)
+}
+export async function setCommentStatus(admin, id, status) {
+  requireAdmin(admin)
+  if (REMOTE) { const { error } = await supabase.from('clip_comments').update({ status, reports: status === 'visible' ? 0 : undefined }).eq('id', id); if (error) throw new Error(frError(error.message)); return refresh() }
+  const c = db.comments.find((x) => x.id === id); if (c) { c.status = status; if (status === 'visible') { c.reports = 0; c.reporters = [] } } save()
+}
 function syncGuestLikesDemo(userId) {
   const g = guestLikes()
   if (!g.length) return

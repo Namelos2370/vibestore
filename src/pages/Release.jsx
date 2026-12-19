@@ -1,12 +1,14 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useDb, catalog, fcfa, mmss } from '../lib/store'
-import { AddButton, Cover, TrackRow, Empty, Clip } from '../components/ui'
+import { AddButton, Cover, TrackRow, Empty, Clip, shareLink } from '../components/ui'
 import { Icon, Verified } from '../components/Icon'
 import { usePageMeta } from '../lib/seo'
 import { coverUrl } from '../lib/store'
 
 export default function Release() {
   const { id } = useParams()
+  const [msg, setMsg] = useState('')
   const db = useDb()
   const { albums, tracks } = catalog(db)
   const al = albums.find((a) => a.id === id)
@@ -25,7 +27,8 @@ export default function Release() {
           <p className="lead"><Link to={`/artiste/${al.artist.id}`}>{al.artist.name}</Link>{al.artist.verified && <Verified />} · {list.length} titre(s) · {mmss(total)}</p>
           <div className="row">
             <AddButton type="album" id={al.id} price={al.price} />
-            <span className="muted">{al.kind === 'album' ? 'Album complet' : 'Single'} · {fcfa(al.price)}</span>
+            <button className="btn ghost small" type="button" onClick={async () => { setMsg(await shareLink(al.title, al.artist.name, `/sortie/${al.id}`)); setTimeout(() => setMsg(''), 1800) }}><Icon name="share" size={16} /> Partager</button>
+            <span className="muted">{msg || `${al.kind === 'album' ? 'Album complet' : 'Single'} · ${fcfa(al.price)}`}</span>
           </div>
         </div>
       </div>

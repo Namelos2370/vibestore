@@ -210,7 +210,7 @@ export default function Account() {
     try {
       const u = mode === 'in' ? await signIn(email, f.password) : await signUp({ ...f, email, name: f.name.trim() })
       if (u && u.pendingConfirmation) { setInfo(`Un email de confirmation a été envoyé à ${u.email}. Clique sur le lien, puis connecte-toi.`); setMode('in'); return }
-      nav(u.role === 'admin' ? '/admin' : u.role === 'artist' ? '/studio' : '/decouvrir')
+      nav(u.role === 'admin' ? '/admin' : u.role === 'artist' ? '/studio' : '/')
     } catch (x) { setErr(x.message) }
   }
 

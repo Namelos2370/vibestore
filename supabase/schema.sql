@@ -1573,3 +1573,84 @@ alter table public.tracks add column if not exists feat_ids uuid[] not null defa
 -- v1.17 : aperçu vidéo public (30 s) des clips
 -- ============================================================
 alter table public.tracks add column if not exists preview_video_path text;
+
+-- ============================================================
+-- v1.18 : clips en fil façon « TikTok » : vidéo publique, légende, prix optionnel, commentaires
+-- ============================================================
+alter table public.tracks add column if not exists video_url text;               -- vidéo publique du clip (bucket videos)
+alter table public.tracks add column if not exists caption text not null default '';  -- description affichée sous le clip
+
+-- Prix : 0 = gratuit (clips seulement) ; sinon minimum 500 FCFA.
+alter table public.tracks drop constraint if exists tracks_price_check;
+alter table public.tracks add constraint tracks_price_check check (price >= 500 or (price = 0 and media = 'clip'));
+alter table public.releases drop constraint if exists releases_price_check;
+alter table public.releases add constraint releases_price_check check (price >= 500 or price = 0);
+
+create table if not exists public.clip_comments (
+  id uuid primary key default gen_random_uuid(),
+  track_id uuid not null references public.tracks(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  author text not null,
+  body text not null check (char_length(body) between 1 and 300),
+  status text not null default 'visible' check (status in ('visible','hidden')),
+  reports integer not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists clip_comments_track_idx on public.clip_comments (track_id, created_at desc);
+create table if not exists public.clip_comment_reports (
+  comment_id uuid not null references public.clip_comments(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (comment_id, user_id)
+);
+alter table public.clip_comments enable row level security;
+alter table public.clip_comment_reports enable row level security;
+drop policy if exists "commentaires: lecture" on public.clip_comments;
+drop policy if exists "commentaires: retrait" on public.clip_comments;
+drop policy if exists "commentaires: modération" on public.clip_comments;
+drop policy if exists "signalements: admin" on public.clip_comment_reports;
+create policy "commentaires: lecture" on public.clip_comments for select using (status = 'visible' or user_id = auth.uid() or public.is_admin());
+create policy "commentaires: retrait" on public.clip_comments for delete using (user_id = auth.uid() or public.is_admin());
+create policy "commentaires: modération" on public.clip_comments for update using (public.is_admin()) with check (public.is_admin());
+create policy "signalements: admin" on public.clip_comment_reports for select using (public.is_admin());
+-- Pas de politique d'insertion : on commente uniquement par add_clip_comment() (contrôles et limites).
+
+create or replace function public.add_clip_comment(p_track uuid, p_body text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_body text := btrim(coalesce(p_body, '')); v_name text; v_id uuid;
+begin
+  if auth.uid() is null then raise exception 'Connecte-toi pour commenter.'; end if;
+  if char_length(v_body) < 1 then raise exception 'Écris ton commentaire.'; end if;
+  if char_length(v_body) > 300 then raise exception 'Commentaire trop long (300 caractères maximum).'; end if;
+  if not exists (select 1 from tracks where id = p_track and status = 'approved') then raise exception 'Clip introuvable.'; end if;
+  if (select count(*) from clip_comments where user_id = auth.uid() and created_at > now() - interval '1 minute') >= 3 then
+    raise exception 'Doucement : attends une minute avant de commenter à nouveau.';
+  end if;
+  if (select count(*) from clip_comments where user_id = auth.uid() and created_at > now() - interval '1 hour') >= 30 then
+    raise exception 'Limite de commentaires atteinte pour cette heure.';
+  end if;
+  select coalesce(nullif(btrim(name), ''), split_part(email, '@', 1), 'Membre') into v_name from profiles where id = auth.uid();
+  insert into clip_comments (track_id, user_id, author, body) values (p_track, auth.uid(), coalesce(v_name, 'Membre'), v_body) returning id into v_id;
+  return v_id;
+end $$;
+grant execute on function public.add_clip_comment(uuid, text) to authenticated;
+
+-- Signalement : 3 signalements différents masquent le commentaire en attendant la décision de l'équipe.
+create or replace function public.report_clip_comment(p_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_new integer;
+begin
+  if auth.uid() is null then raise exception 'Connecte-toi pour signaler.'; end if;
+  insert into clip_comment_reports (comment_id, user_id) values (p_id, auth.uid()) on conflict do nothing;
+  get diagnostics v_new = row_count;
+  if v_new > 0 then
+    update clip_comments set reports = reports + 1, status = case when reports + 1 >= 3 then 'hidden' else status end where id = p_id;
+  end if;
+end $$;
+grant execute on function public.report_clip_comment(uuid) to authenticated;
+
+create or replace function public.clip_comment_counts()
+returns table (track_id uuid, n bigint)
+language sql security definer set search_path = public stable as
+$$ select track_id, count(*) from public.clip_comments where status = 'visible' group by track_id $$;
+grant execute on function public.clip_comment_counts() to anon, authenticated;

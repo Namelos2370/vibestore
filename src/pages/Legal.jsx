@@ -92,6 +92,8 @@ export function Terms() {
       <h2>10. Comportements interdits</h2>
       <p>Il est interdit de contourner les protections du service, d’automatiser les achats ou les écoutes, de publier ou de diffuser un contenu illicite, haineux ou portant atteinte aux droits d’autrui, de tenter d’accéder aux comptes d’autres personnes ou de perturber le fonctionnement du site.</p>
 
+      <p>Commentaires sur les clips : tu es responsable de ce que tu publies (300 caractères au plus). Les propos injurieux, discriminatoires, publicitaires ou contraires à la loi sont interdits. Tout membre peut signaler un commentaire ; au bout de trois signalements il est masqué, et l’équipe peut le masquer ou le supprimer à tout moment, ainsi que restreindre le compte de son auteur en cas de récidive.</p>
+
       <h2>11. Disponibilité et responsabilité</h2>
       <p>Nous faisons au mieux pour que le service soit disponible en continu, sans pouvoir le garantir (maintenance, panne du réseau mobile ou d’un prestataire). {SITE.name} n’est pas responsable des dommages indirects, ni des interruptions dues à des événements extérieurs. Rien dans ces conditions n’exclut une responsabilité qui ne peut l’être selon la loi.</p>
 

@@ -41,7 +41,8 @@ export function EventCard({ e, db }) {
 export function EntryTiles() {
   const db = useDb()
   const tiles = [
-    { to: '/decouvrir', t: 'Musique', d: 'Écoute, achète, regarde les clips', c: 'm' },
+    { to: '/decouvrir', t: 'Clips', d: 'Regarde, aime, partage', c: 'k' },
+    { to: '/explorer', t: 'Musique', d: 'Écoute et achète', c: 'm' },
     contestsOn(db) && { to: '/concours', t: 'Concours', d: 'Vote pour ton candidat préféré', c: 'c' },
     ticketsOn(db) && { to: '/billets', t: 'Billets', d: 'Réserve ta place, QR code', c: 'b' },
   ].filter(Boolean)

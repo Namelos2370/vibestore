@@ -75,7 +75,8 @@ export default function Dashboard({ user }) {
       <span className="eyebrow">{user.role === 'admin' ? 'Équipe VibeStore' : user.role === 'artist' ? 'Espace artiste' : 'Pour toi'}</span>
       <h1 className="h1">Salut {first}</h1>
       <div className="row">
-        <Link className="btn buy" to="/decouvrir">Musique</Link>
+        <Link className="btn buy" to="/decouvrir">Clips</Link>
+        <Link className="btn ghost" to="/explorer">Musique</Link>
         {contestsOn(db) && <Link className="btn ghost" to="/concours">Concours</Link>}
         {ticketsOn(db) && <Link className="btn ghost" to="/billets">Billets</Link>}
         {user.role === 'artist' && <Link className="btn ghost" to="/studio">Mon studio</Link>}
