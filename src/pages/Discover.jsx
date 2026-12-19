@@ -127,7 +127,7 @@ export default function Discover() {
     const root = feedRef.current
     if (jumped.current || !id || !root || !slides.length) return
     const i = slides.findIndex((s) => s.t && s.t.id === id)
-    if (i > 0) { jumped.current = true; requestAnimationFrame(() => root.scrollTo({ top: i * root.clientHeight })) }
+    if (i >= 0) { jumped.current = true; if (qs.get('com')) setOpen(id); if (i > 0) requestAnimationFrame(() => root.scrollTo({ top: i * root.clientHeight })) }
   }, [slides.length]) // eslint-disable-line
 
   // Une lecture est comptée la première fois qu'un clip s'affiche.

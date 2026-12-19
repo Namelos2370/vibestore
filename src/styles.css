@@ -634,3 +634,7 @@ textarea{width:100%;font:inherit;color:inherit;background:var(--surface);border:
 .mrow .tmeta span{white-space:normal;overflow-wrap:anywhere}
 .adminnav,.agroups,.asubs{max-width:100%}
 main section,main .card{min-width:0;max-width:100%}
+.clipacts{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:2px -8px 0}
+.clipacts .lsbtn{font-size:.85rem}
+.clipacts .lsbtn span{display:inline}
+.clipby{font-size:.9rem;color:var(--muted,#A59FC0)}

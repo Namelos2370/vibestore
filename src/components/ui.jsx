@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useApp } from '../lib/AppContext'
-import { useDb, useUser, myLikes, likeCount, toggleLike, owns, fcfa, mmss, coverUrl, purchasesOn, isClip, isFeatured, featsOf, clipPreviewUrl } from '../lib/store'
+import { useDb, useUser, commentCount, myLikes, likeCount, toggleLike, owns, fcfa, mmss, coverUrl, purchasesOn, isClip, isFeatured, featsOf, clipPreviewUrl } from '../lib/store'
 import { Icon, Verified } from './Icon'
 
 /** Nom de l'artiste principal puis « feat. » et les artistes invités, chacun avec son lien. */
@@ -145,6 +145,30 @@ export function MusicTabs() {
 export const MediaSwitch = MusicTabs
 
 /** Carte d'un clip : affiche de la sortie, extrait de 30 s à l'écoute, achat. */
+/** J'aime, commentaires et partage d'un clip (même système que le fil Clips). */
+export function ClipActions({ t }) {
+  const db = useDb()
+  const user = useUser()
+  const nav = useNavigate()
+  const [msg, setMsg] = useState('')
+  const liked = myLikes(db, user).includes(t.id)
+  const say = (m) => { setMsg(m); if (m) setTimeout(() => setMsg(''), 1800) }
+  return (
+    <div className="clipacts">
+      <button type="button" className={'lsbtn' + (liked ? ' on' : '')} aria-pressed={liked} aria-label={liked ? 'Retirer le j’aime' : 'J’aime'} onClick={async () => { try { await toggleLike(t.id) } catch (e) { say(e.message) } }}>
+        <Icon name="heart" size={20} fill={liked} /><span>{likeCount(db, t.id)}</span>
+      </button>
+      <button type="button" className="lsbtn" aria-label="Commentaires" onClick={() => nav('/decouvrir?c=' + t.id + '&com=1')}>
+        <Icon name="comment" size={20} /><span>{commentCount(db, t.id)}</span>
+      </button>
+      <button type="button" className="lsbtn" aria-label={`Partager ${t.title}`} onClick={async () => say(await shareLink(t.title, t.artist.name, '/decouvrir?c=' + t.id))}>
+        <Icon name="share" size={20} /><span>Partager</span>
+      </button>
+      {msg && <em className="lsmsg" role="status">{msg}</em>}
+    </div>
+  )
+}
+
 export function ClipCard({ t }) {
   const { track, playing, play, toggle, clipView } = useApp()
   const feat = isFeatured(useDb(), t.id)
@@ -191,6 +215,7 @@ export function ClipCard({ t }) {
       <div className="clipbody">
         <b>{t.title}</b>
         <span className="clipby"><ArtistNames t={t} /></span>
+        <ClipActions t={t} />
         {Number(t.price) > 0 && <AddButton type="track" id={t.id} price={t.price} />}
       </div>
     </article>
