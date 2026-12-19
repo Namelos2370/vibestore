@@ -58,10 +58,6 @@ export default function Dashboard({ user }) {
   const { clips, tracks: allTracks } = catalog(db)
   const first = (user.name || '').trim().split(/\s+/)[0] || 'toi'
   const latest = [...clips].sort((x, y) => (y.album.createdAt || 0) - (x.album.createdAt || 0)).slice(0, 4)
-  const tk = myTickets(db, user)
-  const upcoming = [...new Map(tk.map((t) => [t.eventId, t])).keys()]
-    .map((id) => (db.events || []).find((e) => e.id === id)).filter((e) => e && (e.end || e.start) > Date.now())
-    .map((e) => ({ e, n: tk.filter((t) => t.eventId === e.id && t.status === 'valid').length })).filter((x) => x.n > 0)
   const isOrganizer = myContests(db, user).some((c) => c.status === 'live' || c.status === 'closed')
   const artist = user.role === 'artist' ? myArtist(db, user) : null
   const artistTracks = artist ? allTracks.filter((t) => t.artistId === artist.id) : []
@@ -82,16 +78,6 @@ export default function Dashboard({ user }) {
         {user.role === 'admin' && <Link className="btn ghost" to="/admin">Tableau de bord</Link>}
       </div>
       {isOrganizer && <OrganizerBoard user={user} />}
-
-      {upcoming.length > 0 && (
-        <section className="panel">
-          <h2>Mes prochains événements</h2>
-          <ul className="plain">
-            {upcoming.map(({ e, n }) => <li key={e.id}><Link to="/mes-billets"><b>{e.title}</b></Link> · {fmtDate(e.start)} · {n} billet{n > 1 ? 's' : ''}</li>)}
-          </ul>
-          <p className="muted small"><Link to="/mes-billets">Voir mes billets et QR codes</Link></p>
-        </section>
-      )}
 
       {artist && (
         <div className="stats">

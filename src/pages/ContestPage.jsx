@@ -146,7 +146,6 @@ export default function ContestPage() {
       </ul>
       {show && r.total > 0 && <p className="muted small">Total : {r.total.toLocaleString('fr-FR')} votes.</p>}
       {c.rules && <section className="panel"><h2>Règlement</h2><p className="pre">{c.rules}</p></section>}
-      <p className="muted small">Chaque vote est payant et définitif. VibeStore fournit la plateforme de vote ; le concours est organisé et sous la responsabilité de son organisateur. Voir les <Link to="/conditions">conditions</Link>.</p>
     </>
   )
 }
