@@ -1654,3 +1654,48 @@ returns table (track_id uuid, n bigint)
 language sql security definer set search_path = public stable as
 $$ select track_id, count(*) from public.clip_comments where status = 'visible' group by track_id $$;
 grant execute on function public.clip_comment_counts() to anon, authenticated;
+
+
+-- v1.19 : plus de validation par l'équipe — l'organisateur publie lui-même son concours / son événement.
+create or replace function public.contests_guard() returns trigger language plpgsql as $$
+begin
+  if public.is_admin() or coalesce(auth.role(), '') = 'service_role' then return new; end if;
+  if new.owner_id <> old.owner_id then raise exception 'Le propriétaire ne peut pas être changé.'; end if;
+  if new.status <> old.status and not (
+       (old.status in ('draft','rejected','pending') and new.status = 'live')
+    or (old.status in ('draft','rejected') and new.status = 'pending')
+    or (old.status = 'pending' and new.status = 'draft')) then
+    raise exception 'Seule l''équipe VibeStore peut clôturer ou suspendre un concours.';
+  end if;
+  if new.status = 'live' and old.status <> 'live' then
+    if new.ends_at <= now() then raise exception 'La date de fin doit être dans le futur.'; end if;
+    if not exists (select 1 from public.contest_private p where p.contest_id = new.id and length(trim(coalesce(p.payout_number, ''))) > 0) then
+      raise exception 'Indique le numéro sur lequel tu veux recevoir tes revenus.';
+    end if;
+  end if;
+  return new;
+end $$;
+
+create or replace function public.events_guard() returns trigger language plpgsql as $$
+begin
+  if public.is_admin() or coalesce(auth.role(), '') = 'service_role' then return new; end if;
+  if new.owner_id <> old.owner_id then raise exception 'Le propriétaire ne peut pas être changé.'; end if;
+  if new.status <> old.status and not (
+       (old.status in ('draft','rejected','pending') and new.status = 'live')
+    or (old.status in ('draft','rejected') and new.status = 'pending')
+    or (old.status = 'pending' and new.status = 'draft')) then
+    raise exception 'Seule l''équipe VibeStore peut clôturer ou suspendre un événement.';
+  end if;
+  if new.status = 'live' and old.status <> 'live' then
+    if new.ends_at <= now() then raise exception 'La fin de l''événement doit être dans le futur.'; end if;
+    if not exists (select 1 from public.ticket_types t where t.event_id = new.id) then raise exception 'Ajoute au moins un type de billet.'; end if;
+    if not exists (select 1 from public.event_private p where p.event_id = new.id and length(trim(coalesce(p.payout_number, ''))) > 0) then
+      raise exception 'Indique le numéro sur lequel tu veux recevoir tes revenus.';
+    end if;
+  end if;
+  return new;
+end $$;
+
+-- Les concours en attente (ancien circuit) deviennent publics.
+update public.contests set status = 'live' where status = 'pending' and ends_at > now();
+update public.events set status = 'live' where status = 'pending' and ends_at > now();

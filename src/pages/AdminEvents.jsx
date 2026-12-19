@@ -28,6 +28,7 @@ function Row({ admin, e }) {
           <div className="row wrap">
             {e.status === 'pending' && <button className="btn buy small" type="button" onClick={run(() => approveEvent(admin, e.id))}>Valider et ouvrir la vente</button>}
             {e.status === 'pending' && <button className="btn ghost small danger" type="button" onClick={run(async () => { const r = window.prompt('Motif du refus (visible par l’organisateur) :'); if (r != null) await rejectEvent(admin, e.id, r) })}>Refuser</button>}
+            {e.status === 'live' && <button className="btn ghost small danger" type="button" onClick={run(async () => { const r = window.prompt('Motif de la suspension (visible par l’organisateur) :'); if (r != null) await rejectEvent(admin, e.id, r) })}>Suspendre</button>}
             {e.status === 'live' && <button className="btn ghost small" type="button" onClick={run(() => window.confirm('Arrêter la vente maintenant ?') && closeEvent(admin, e.id))}>Clôturer</button>}
             {e.status === 'closed' && <button className="btn ghost small" type="button" onClick={run(() => approveEvent(admin, e.id))}>Rouvrir</button>}
             <button className="btn ghost small danger" type="button" onClick={() => window.confirm('Supprimer cet événement, ses billets et ses ventes ?') && run(() => deleteEvent(admin, e.id))()}>Supprimer</button>
@@ -75,12 +76,12 @@ export default function AdminEvents({ admin }) {
         </div>
         {err && <p className="err" role="alert">{err}</p>}
       </section>
+      {pending.length > 0 && <section className="panel">
+        <h2>Anciennes demandes à traiter ({pending.length})</h2>
+        <ul className="tracks">{pending.map((e) => <Row key={e.id} admin={admin} e={e} />)}</ul>
+      </section>}
       <section className="panel">
-        <h2>À valider ({pending.length})</h2>
-        {pending.length ? <ul className="tracks">{pending.map((e) => <Row key={e.id} admin={admin} e={e} />)}</ul> : <Empty>Aucun événement en attente.</Empty>}
-      </section>
-      <section className="panel">
-        <h2>Événements validés et terminés</h2>
+        <h2>Tous les événements</h2>
         {rest.length ? <ul className="tracks">{rest.map((e) => <Row key={e.id} admin={admin} e={e} />)}</ul> : <Empty>Aucun événement pour le moment.</Empty>}
       </section>
     </>

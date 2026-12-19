@@ -59,12 +59,13 @@ function Registrations({ c }) {
   const [err, setErr] = useState('')
   const [copied, setCopied] = useState(false)
   const run = (fn) => async () => { setErr(''); try { await fn() } catch (x) { setErr(x.message) } }
-  const url = `${location.origin}/concours/${c.id}`
+  const url = `${location.origin}/concours/${c.id}/inscription`
+  const waText = encodeURIComponent(`Inscris-toi comme candidat au concours « ${c.title} » sur VibeStore : ${url}`)
   const canAdd = candidatesEditable(db, c)
   return (
     <section className="panel">
       <h2>Inscriptions des candidats {pending.length > 0 && <span className="cstate live">{pending.length} à traiter</span>}</h2>
-      {c.status !== 'live' ? <p className="muted">Les inscriptions pourront être ouvertes dès que ton concours sera validé : tu partageras alors le lien et les candidats s’inscriront eux-mêmes.</p> : (
+      {c.status !== 'live' ? <p className="muted">Publie ton concours pour obtenir le lien d’inscription : les candidats s’inscrivent eux-mêmes et leurs demandes arrivent ici.</p> : (
         <>
           <p>{registrationOpen(c) ? <b>Inscriptions ouvertes{c.regEnds ? ` jusqu’au ${fmtDate(c.regEnds)}` : ''}.</b> : 'Inscriptions fermées.'}</p>
           <div className="row wrap">
@@ -75,8 +76,9 @@ function Registrations({ c }) {
             {registrationOpen(c) && ends !== (c.regEnds ? toLocalInput(c.regEnds) : '') && <button className="btn ghost small" type="button" onClick={run(() => setRegistration(user, c.id, true, ends))}>Enregistrer la date</button>}
           </div>
           <div className="row wrap">
-            <input readOnly aria-label="Lien du concours" value={url} onFocus={(e) => e.target.select()} style={{ flex: 1, minWidth: 180 }} />
+            <input readOnly aria-label="Lien d’inscription des candidats" value={url} onFocus={(e) => e.target.select()} style={{ flex: 1, minWidth: 180 }} />
             <button className="btn ghost small" type="button" onClick={async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000) } catch { /* copie refusée */ } }}>{copied ? 'Lien copié' : 'Copier le lien'}</button>
+            <a className="btn buy small" href={`https://wa.me/?text=${waText}`} target="_blank" rel="noopener noreferrer">Partager sur WhatsApp</a>
           </div>
           {!canAdd && <p className="muted small">Des votes ont déjà été enregistrés : les nouvelles candidatures ne peuvent plus être acceptées.</p>}
           {err && <p className="err" role="alert">{err}</p>}
@@ -180,7 +182,7 @@ function Detail({ c }) {
       {err && <p className="err" role="alert">{err}</p>}
       <div className="row wrap">
         {(editable || c.status === 'pending') && <button className="btn ghost small" type="button" onClick={() => setEdit(true)}>Modifier</button>}
-        {editable && <button className="btn buy small" type="button" onClick={run(() => submitContest(user, c.id))}>Envoyer pour validation</button>}
+        {editable && <button className="btn buy small" type="button" onClick={run(() => submitContest(user, c.id))}>Publier le concours</button>}
         {c.status === 'pending' && <button className="btn ghost small" type="button" onClick={run(() => withdrawContest(user, c.id))}>Retirer ma demande</button>}
         {(c.status === 'live' || c.status === 'closed') && <Link className="btn buy small" to={`/concours/${c.id}`}>Voir la page publique</Link>}
         {editable && <button className="btn ghost small danger" type="button" onClick={() => window.confirm('Supprimer ce concours ?') && run(() => deleteContest(user, c.id))()}>Supprimer</button>}

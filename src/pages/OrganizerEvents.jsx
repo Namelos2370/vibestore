@@ -33,7 +33,7 @@ function Types({ e }) {
           </li>
         ))}</ul>
       ) : <Empty>Aucun billet. Ajoute par exemple « Standard » et « VIP ».</Empty>}
-      {locked ? <p className="muted small">Les billets ne peuvent plus changer pendant la validation ou la vente. Écris à l’équipe VibeStore en cas d’erreur.</p> : (
+      {locked ? <p className="muted small">Les billets ne peuvent plus changer pendant la vente. Écris à l’équipe VibeStore en cas d’erreur.</p> : (
         <form onSubmit={add}>
           <h3>{f.id ? 'Modifier le billet' : 'Ajouter un type de billet'}</h3>
           <div className="row wrap">
@@ -120,7 +120,7 @@ function Editor({ e, onDone }) {
       {!e && (
         <>
           <h3>Billets et prix</h3>
-          <p className="muted small">Par exemple Standard 2 000 FCFA, VIP 10 000 FCFA. Tu pourras en ajouter d’autres avant l’envoi pour validation.</p>
+          <p className="muted small">Par exemple Standard 2 000 FCFA, VIP 10 000 FCFA. Tu pourras en ajouter d’autres avant de publier.</p>
           {rows.map((r, i) => (
             <div className="row wrap" key={i}>
               <label className="field grow2"><span>Nom du billet</span><input id={'tn' + i} value={r.name} onChange={setRow(i, 'name')} placeholder="Standard, VIP…" /></label>
@@ -161,7 +161,7 @@ function Detail({ e }) {
       {err && <p className="err" role="alert">{err}</p>}
       <div className="row wrap">
         {(editable || e.status === 'pending') && <button className="btn ghost small" type="button" onClick={() => setEdit(true)}>Modifier</button>}
-        {editable && <button className="btn buy small" type="button" onClick={run(() => submitEvent(user, e.id))}>Envoyer pour validation</button>}
+        {editable && <button className="btn buy small" type="button" onClick={run(() => submitEvent(user, e.id))}>Publier l’événement</button>}
         {e.status === 'pending' && <button className="btn ghost small" type="button" onClick={run(() => withdrawEvent(user, e.id))}>Retirer ma demande</button>}
         {(e.status === 'live' || e.status === 'closed') && <Link className="btn buy small" to={`/billets/${e.id}`}>Voir la page publique</Link>}
         {editable && <button className="btn ghost small danger" type="button" onClick={() => window.confirm('Supprimer cet événement ?') && run(() => deleteEvent(user, e.id))()}>Supprimer</button>}

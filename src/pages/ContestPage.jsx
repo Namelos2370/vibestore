@@ -61,8 +61,8 @@ function VotePanel({ c, cand, onClose }) {
 }
 
 
-function ApplyPanel({ c }) {
-  const [open, setOpen] = useState(false)
+export function ApplyPanel({ c, startOpen = false }) {
+  const [open, setOpen] = useState(startOpen)
   const [f, setF] = useState({ name: '', bio: '', phone: '', email: '', photo: null })
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
@@ -147,6 +147,29 @@ export default function ContestPage() {
       {show && r.total > 0 && <p className="muted small">Total : {r.total.toLocaleString('fr-FR')} votes.</p>}
       {c.rules && <section className="panel"><h2>Règlement</h2><p className="pre">{c.rules}</p></section>}
       <p className="muted small">Chaque vote est payant et définitif. VibeStore fournit la plateforme de vote ; le concours est organisé et sous la responsabilité de son organisateur. Voir les <Link to="/conditions">conditions</Link>.</p>
+    </>
+  )
+}
+
+/** Page du lien d'inscription : le candidat s'inscrit ici, sa demande arrive chez l'organisateur. */
+export function ContestApply() {
+  const { id } = useParams()
+  const db = useDb()
+  const c = db.contests.find((x) => x.id === id)
+  usePageMeta({ title: c ? `Inscription · ${c.title}` : 'Inscription', description: c ? `Inscris-toi comme candidat au concours ${c.title}.` : 'Inscription au concours', noindex: false })
+  if (!contestsOn(db)) return <Empty>Les concours ouvrent bientôt.</Empty>
+  if (!c || (c.status !== 'live' && c.status !== 'closed')) return <Empty>Concours introuvable. <Link to="/concours">Voir les concours</Link></Empty>
+  return (
+    <>
+      <Link to={`/concours/${c.id}`} className="muted small">← Voir le concours et le classement</Link>
+      <Pic path={c.coverPath} name={c.title} className="cbanner" />
+      <span className="eyebrow">Inscription des candidats</span>
+      <h1 className="h1">{c.title}</h1>
+      {c.description && <p className="pre muted">{c.description}</p>}
+      {c.rules && <details className="panel"><summary>Règlement</summary><p className="pre">{c.rules}</p></details>}
+      {registrationOpen(c)
+        ? <ApplyPanel c={c} startOpen />
+        : <p className="err" role="status">Les inscriptions sont fermées pour ce concours. <Link to={`/concours/${c.id}`}>Voir le concours</Link></p>}
     </>
   )
 }

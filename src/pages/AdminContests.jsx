@@ -29,6 +29,7 @@ function Row({ admin, c }) {
           <div className="row wrap">
             {c.status === 'pending' && <button className="btn buy small" type="button" onClick={run(() => approveContest(admin, c.id))}>Valider et ouvrir</button>}
             {c.status === 'pending' && <button className="btn ghost small danger" type="button" onClick={run(async () => { const r = window.prompt('Motif du refus (visible par l’organisateur) :'); if (r != null) await rejectContest(admin, c.id, r) })}>Refuser</button>}
+            {c.status === 'live' && <button className="btn ghost small danger" type="button" onClick={run(async () => { const r = window.prompt('Motif de la suspension (visible par l’organisateur) :'); if (r != null) await rejectContest(admin, c.id, r) })}>Suspendre</button>}
             {c.status === 'live' && <button className="btn ghost small" type="button" onClick={run(() => window.confirm('Clôturer les votes maintenant ?') && closeContest(admin, c.id))}>Clôturer</button>}
             {c.status === 'closed' && <button className="btn ghost small" type="button" onClick={run(() => approveContest(admin, c.id))}>Rouvrir</button>}
             <button className="btn ghost small danger" type="button" onClick={() => window.confirm('Supprimer ce concours, ses candidats et ses votes ?') && run(() => deleteContest(admin, c.id))()}>Supprimer</button>
@@ -75,12 +76,12 @@ export default function AdminContests({ admin }) {
         </div>
         {err && <p className="err" role="alert">{err}</p>}
       </section>
+      {pending.length > 0 && <section className="panel">
+        <h2>Anciennes demandes à traiter ({pending.length})</h2>
+        <ul className="tracks">{pending.map((c) => <Row key={c.id} admin={admin} c={c} />)}</ul>
+      </section>}
       <section className="panel">
-        <h2>À valider ({pending.length})</h2>
-        {pending.length ? <ul className="tracks">{pending.map((c) => <Row key={c.id} admin={admin} c={c} />)}</ul> : <Empty>Aucun concours en attente.</Empty>}
-      </section>
-      <section className="panel">
-        <h2>Concours validés et terminés</h2>
+        <h2>Tous les concours</h2>
         {rest.length ? <ul className="tracks">{rest.map((c) => <Row key={c.id} admin={admin} c={c} />)}</ul> : <Empty>Aucun concours pour le moment.</Empty>}
       </section>
     </>

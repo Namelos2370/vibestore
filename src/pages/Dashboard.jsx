@@ -7,7 +7,7 @@ import { ClipCard } from '../components/ui'
 import { Pic, stateLabel, timeLeft, fmtDate } from '../components/contest'
 
 
-/** Tableau de bord organisateur : apparaît dès qu'un premier concours a été validé. */
+/** Tableau de bord organisateur : apparaît dès qu'un premier concours a été publié. */
 function OrganizerBoard({ user }) {
   const db = useDb()
   const list = myContests(db, user)

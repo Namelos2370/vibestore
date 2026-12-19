@@ -1419,7 +1419,7 @@ export async function createContest(user, f) {
 }
 export async function updateContest(user, id, f) {
   const c = ownContest(user, id)
-  if (!['draft', 'rejected', 'pending'].includes(c.status) && user.role !== 'admin') throw new Error('Un concours validé ne peut plus être modifié : écris à l’équipe VibeStore.')
+  if (!['draft', 'rejected', 'pending'].includes(c.status) && user.role !== 'admin') throw new Error('Un concours publié ne peut plus être modifié : écris à l’équipe VibeStore.')
   const { title, price, start, end } = checkContestForm(f)
   const row = { title, description: (f.description || '').trim(), rules: (f.rules || '').trim(), vote_price: price, starts_at: new Date(start).toISOString(), ends_at: new Date(end).toISOString(), show_ranking: f.showRanking !== false }
   if (f.cover) row.cover_path = await uploadContestImage(f.cover, id)
@@ -1441,15 +1441,16 @@ async function setContestStatus(id, status, extra = {}) {
 }
 export async function submitContest(user, id) {
   const c = ownContest(user, id)
-  if (contestCandidates(db, id).length < 2) throw new Error('Ajoute au moins 2 candidats avant d’envoyer le concours pour validation.')
   if (c.end <= Date.now()) throw new Error('La date de fin des votes est déjà passée : modifie-la.')
   if (!(db.contestPrivate[id]?.payoutNumber || '').trim()) throw new Error('Indique le numéro sur lequel tu veux recevoir tes revenus.')
-  return setContestStatus(id, 'pending', { reject_reason: '' })
+  await setContestStatus(id, 'live', { reject_reason: '' })
+  // Peu de candidats : on ouvre aussitôt les inscriptions pour que les candidats s’inscrivent par le lien.
+  if (contestCandidates(db, id).length < 2) await setRegistration(user, id, true, '')
 }
 export async function withdrawContest(user, id) { ownContest(user, id); return setContestStatus(id, 'draft') }
 export async function deleteContest(user, id) {
   const c = ownContest(user, id)
-  if (user.role !== 'admin' && !['draft', 'rejected'].includes(c.status)) throw new Error('Un concours validé ne peut pas être supprimé.')
+  if (user.role !== 'admin' && !['draft', 'rejected'].includes(c.status)) throw new Error('Un concours publié ne peut pas être supprimé.')
   if (REMOTE) { must(await supabase.from('contests').delete().eq('id', id).select()); return refresh() }
   db.contests = db.contests.filter((x) => x.id !== id); db.candidates = db.candidates.filter((x) => x.contestId !== id)
   db.contestVotes = db.contestVotes.filter((x) => x.contestId !== id); db.contestPayouts = db.contestPayouts.filter((x) => x.contestId !== id); delete db.contestPrivate[id]
@@ -1681,7 +1682,7 @@ export async function createEvent(user, f) {
 }
 export async function updateEvent(user, id, f) {
   const e = ownEvent(user, id)
-  if (!['draft', 'rejected', 'pending'].includes(e.status) && user.role !== 'admin') throw new Error('Un événement validé ne peut plus être modifié : écris à l’équipe VibeStore.')
+  if (!['draft', 'rejected', 'pending'].includes(e.status) && user.role !== 'admin') throw new Error('Un événement publié ne peut plus être modifié : écris à l’équipe VibeStore.')
   const { title, start, end } = checkEventForm(f)
   const row = { title, description: (f.description || '').trim(), venue: f.venue.trim(), city: (f.city || '').trim(), starts_at: new Date(start).toISOString(), ends_at: new Date(end).toISOString() }
   if (f.cover) row.cover_path = await uploadEventImage(f.cover, id)
@@ -1703,15 +1704,15 @@ async function setEventStatus(id, status, extra = {}) {
 }
 export async function submitEvent(user, id) {
   const e = ownEvent(user, id)
-  if (!eventTypes(db, id).length) throw new Error('Ajoute au moins un type de billet avant d’envoyer l’événement pour validation.')
+  if (!eventTypes(db, id).length) throw new Error('Ajoute au moins un type de billet avant de publier l’événement.')
   if (e.end <= Date.now()) throw new Error('La fin de l’événement est déjà passée : modifie la date.')
   if (!(db.eventPrivate[id]?.payoutNumber || '').trim()) throw new Error('Indique le numéro sur lequel tu veux recevoir tes revenus.')
-  return setEventStatus(id, 'pending', { reject_reason: '' })
+  return setEventStatus(id, 'live', { reject_reason: '' })
 }
 export async function withdrawEvent(user, id) { ownEvent(user, id); return setEventStatus(id, 'draft') }
 export async function deleteEvent(user, id) {
   const e = ownEvent(user, id)
-  if (user.role !== 'admin' && !['draft', 'rejected'].includes(e.status)) throw new Error('Un événement validé ne peut pas être supprimé.')
+  if (user.role !== 'admin' && !['draft', 'rejected'].includes(e.status)) throw new Error('Un événement publié ne peut pas être supprimé.')
   if (REMOTE) { must(await supabase.from('events').delete().eq('id', id).select()); return refresh() }
   db.events = db.events.filter((x) => x.id !== id); db.ticketTypes = db.ticketTypes.filter((x) => x.eventId !== id)
   db.tickets = db.tickets.filter((x) => x.eventId !== id); db.eventPayouts = db.eventPayouts.filter((x) => x.eventId !== id); delete db.eventPrivate[id]
@@ -1720,7 +1721,7 @@ export async function deleteEvent(user, id) {
 export const eventEditable = (e, user) => e.status === 'draft' || e.status === 'rejected' || (user && user.role === 'admin')
 export async function saveTicketType(user, eventId, f) {
   const e = ownEvent(user, eventId)
-  if (!eventEditable(e, user)) throw new Error('L’événement est en cours de validation ou en vente : les billets ne peuvent plus changer.')
+  if (!eventEditable(e, user)) throw new Error('L’événement est publié : les billets ne peuvent plus changer.')
   const name = (f.name || '').trim()
   if (name.length < 2) throw new Error('Donne un nom au billet (ex. Standard, VIP).')
   const price = Math.round(Number(f.price)), quantity = Math.round(Number(f.quantity))
