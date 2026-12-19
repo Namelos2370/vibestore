@@ -5,7 +5,7 @@ import { PasswordInput } from '../components/ui'
 import { openCookieSettings } from '../components/CookieBanner'
 import { SITE } from '../lib/site'
 import { ThemeSwitch } from '../components/Layout'
-import { useDb, useUser, signOut, updateMyProfile, changeMyPassword, myActivity, enablePush, pushSupport, fcfa, signIn, signUp, trialDaysLeft, useRecovery, sendPasswordReset, setNewPassword } from '../lib/store'
+import { useDb, useUser, signOut, updateMyProfile, changeMyPassword, myActivity, walletOf, enablePush, pushSupport, fcfa, signIn, signUp, trialDaysLeft, useRecovery, sendPasswordReset, setNewPassword } from '../lib/store'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 // Anti-spam : champ piège, délai minimum de remplissage, limite de tentatives
@@ -43,6 +43,8 @@ function Section({ title, children }) { return <section className="panel acct"><
 function MyAccount({ user, nav }) {
   const db = useDb()
   const act = myActivity(db, user)
+  const isOwner = !!user && ((db.contests || []).some((c) => c.ownerId === user.id) || (db.events || []).some((e) => e.ownerId === user.id))
+  const wallet = isOwner ? walletOf(db, user) : null
   const [name, setName] = useState(user.name || '')
   const [city, setCity] = useState(user.city || '')
   const [pw, setPw] = useState('')
@@ -77,6 +79,16 @@ function MyAccount({ user, nav }) {
             <div className="stat"><span>Votes donnés</span><b>{act.votes}</b></div>
             {act.contests > 0 && <div className="stat"><span>Concours</span><b>{act.contests}</b></div>}
           </div>
+
+          {isOwner && (
+            <section className="panel acct walletbox">
+              <div className="row between wrap">
+                <div><span className="muted small">Mon portefeuille</span><br /><b className="walletnum">{fcfa(wallet.available)}</b><span className="muted small"> disponibles</span></div>
+                <Link className="btn buy" to="/portefeuille">Retirer mes fonds</Link>
+              </div>
+              {(wallet.pending > 0 || wallet.paid > 0) && <p className="muted small">{wallet.pending > 0 ? `${fcfa(wallet.pending)} en cours de retrait` : ''}{wallet.pending > 0 && wallet.paid > 0 ? ' · ' : ''}{wallet.paid > 0 ? `${fcfa(wallet.paid)} déjà retirés` : ''}</p>}
+            </section>
+          )}
 
           <div className="row wrap" style={{ margin: '14px 0' }}>
             <Link className="btn buy" to="/explorer">Écouter de la musique</Link>
