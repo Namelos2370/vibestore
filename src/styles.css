@@ -692,3 +692,16 @@ main section,main .card{min-width:0;max-width:100%}
 .tkcheck circle{stroke-dasharray:152;stroke-dashoffset:152;animation:tkdraw .6s forwards}
 .tkcheck path{stroke-dasharray:40;stroke-dashoffset:40;animation:tkdraw .4s .4s forwards}
 @keyframes tkdraw{to{stroke-dashoffset:0}}
+.votedone{position:relative;display:grid;gap:12px;text-align:center;padding:8px 0;overflow:hidden}
+.vdtitle{font-size:1.4rem;margin:0;animation:tkpop .6s}
+.vdbtns{display:grid;gap:10px}
+.vdpulse{animation:vdpulse 1.6s infinite}
+@keyframes vdpulse{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--violet) 55%,transparent)}50%{box-shadow:0 0 0 10px transparent}}
+.vdothers{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.vdchip{display:inline-flex;align-items:center;gap:8px;padding:4px 12px 4px 4px;border-radius:99px;border:1px solid var(--line);background:var(--surface2);color:inherit;text-decoration:none;font-size:.85rem;transition:transform .15s}
+.vdchip:hover{transform:translateY(-2px)}
+.vdchip .cpic{width:30px;height:30px;border-radius:50%}
+.confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.confetti i{position:absolute;top:-16px;border-radius:2px;opacity:0;animation:confall linear forwards}
+@keyframes confall{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--dx),420px) rotate(var(--r))}}
+@media(prefers-reduced-motion:reduce){.confetti{display:none}.vdpulse{animation:none}}

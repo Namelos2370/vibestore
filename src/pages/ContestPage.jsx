@@ -1,9 +1,19 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
-import { useDb, useUser, contestsOn, contestState, votingOpen, registrationOpen, submitApplication, contestResults, rankingVisible, castVotes, payVotes, livePayments, fcfa, VOTE_PACKS } from '../lib/store'
+import { useDb, useUser, contestsOn, contestCandidates, contestState, votingOpen, registrationOpen, submitApplication, contestResults, rankingVisible, castVotes, payVotes, livePayments, fcfa, VOTE_PACKS } from '../lib/store'
 import { Empty } from '../components/ui'
 import { Pic, stateLabel, fmtDate } from '../components/contest'
+
+/** Pluie de paillettes (CSS seulement) ; désactivée si l'appareil demande moins d'animations. */
+function Confetti() {
+  const bits = useRef(Array.from({ length: 44 }, (_, i) => ({ i, x: Math.round(Math.random() * 100), dx: Math.round(Math.random() * 160 - 80), r: Math.round(Math.random() * 720 - 360), d: +(Math.random() * 0.5).toFixed(2), t: +(1.4 + Math.random() * 1.2).toFixed(2), c: ['#8B5CF6', '#F59E0B', '#22D3EE', '#F43F5E', '#34D399', '#FACC15'][i % 6], w: 6 + (i % 3) * 3 }))).current
+  return (
+    <div className="confetti" aria-hidden="true">
+      {bits.map((b) => <i key={b.i} style={{ left: b.x + '%', background: b.c, width: b.w, height: b.w * 1.6, animationDelay: b.d + 's', animationDuration: b.t + 's', '--dx': b.dx + 'px', '--r': b.r + 'deg' }} />)}
+    </div>
+  )
+}
 
 function VotePanel({ c, cand, onClose }) {
   const db = useDb()
@@ -20,6 +30,7 @@ function VotePanel({ c, cand, onClose }) {
   const needsPhone = chosen === 'momo' || chosen === 'om'
   const n = Math.max(0, Math.round(Number(qty)) || 0)
   const total = n * c.votePrice
+  const others = contestCandidates(db, c.id).filter((o) => o.id !== cand.id).slice(0, 4)
   async function pay() {
     setErr('')
     if (!(n >= 1 && n <= 1000)) { setErr('Choisis entre 1 et 1000 votes.'); return }
@@ -35,10 +46,22 @@ function VotePanel({ c, cand, onClose }) {
     <section className="panel votepanel" aria-label={`Voter pour ${cand.name}`}>
       <div className="vphead"><Pic path={cand.photoPath} name={cand.name} className="cpic" /><div><h2>Voter pour {cand.name}</h2><span className="muted small">{fcfa(c.votePrice)} le vote</span></div></div>
       {done ? (
-        <>
-          <p className="ok" role="status">Merci ! {n} vote{n > 1 ? 's' : ''} ajouté{n > 1 ? 's' : ''} pour {cand.name}.</p>
-          <button className="btn ghost" type="button" onClick={onClose}>Fermer</button>
-        </>
+        <div className="votedone">
+          <Confetti />
+          <h2 className="vdtitle">Félicitations, merci d’avoir voté !</h2>
+          <p className="ok" role="status">{n} vote{n > 1 ? 's' : ''} ajouté{n > 1 ? 's' : ''} pour {cand.name}.</p>
+          <div className="vdbtns">
+            <button className="btn buy wide vdpulse" type="button" onClick={() => { setDone(false); setQty(5) }}>Voter encore pour {cand.name}</button>
+            <Link className="btn ghost wide" to={`/concours/${c.id}`} onClick={onClose}>Voter pour un autre candidat</Link>
+          </div>
+          {others.length > 0 && (
+            <div className="vdothers" aria-label="Autres candidats">
+              {others.map((o) => (
+                <Link key={o.id} to={`/concours/${c.id}/candidat/${o.id}`} className="vdchip" onClick={onClose}><Pic path={o.photoPath} name={o.name} className="cpic" /><span>{o.name}</span></Link>
+              ))}
+            </div>
+          )}
+        </div>
       ) : (
         <>
           <div className="packs" role="radiogroup" aria-label="Nombre de votes">
