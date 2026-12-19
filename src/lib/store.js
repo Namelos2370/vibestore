@@ -41,7 +41,7 @@ function seed() {
       voteCommissionPct: 15,
       ticketsEnabled: true,
       ticketCommissionPct: 10,
-      payoutHoldHours: 48,
+      payoutHoldHours: 0,
       minWithdrawal: 500,
       launchAt: now,
       minPrice: MIN_PRICE,
@@ -58,7 +58,7 @@ function emptyDb() {
   return {
     users: [], artists: [], albums: [], tracks: [], purchases: [], notifications: [], likes: [], likeCounts: {}, members: [], priv: {}, notes: {}, invites: {}, payouts: [], requests: [], promos: [], clipCampaigns: [], clipEarnings: [], boosts: [], contests: [], candidates: [], contestVotes: [], contestPrivate: {}, contestPayouts: [], tally: {}, applications: [], events: [], ticketTypes: [], tickets: [], eventPrivate: {}, eventPayouts: [], sold: {}, withdrawals: [], wallet: null,
     settings: {
-      commissionPct: 20, promoCommissionPct: 15, promoMonths: 6, contestsEnabled: true, voteCommissionPct: 15, ticketsEnabled: true, ticketCommissionPct: 10, payoutHoldHours: 48, minWithdrawal: 500, launchAt: Date.now(), minPrice: MIN_PRICE,
+      commissionPct: 20, promoCommissionPct: 15, promoMonths: 6, contestsEnabled: true, voteCommissionPct: 15, ticketsEnabled: true, ticketCommissionPct: 10, payoutHoldHours: 0, minWithdrawal: 500, launchAt: Date.now(), minPrice: MIN_PRICE,
       paymentMethods: [
         { id: 'momo', label: 'MTN Mobile Money', enabled: true },
         { id: 'om', label: 'Orange Money', enabled: true },
@@ -103,7 +103,7 @@ if (!db.eventPrivate) db.eventPrivate = {}
 if (!db.eventPayouts) db.eventPayouts = []
 if (!db.sold) db.sold = {}
 if (!db.withdrawals) db.withdrawals = []
-if (db.settings && db.settings.payoutHoldHours === undefined) { db.settings.payoutHoldHours = 48; db.settings.minWithdrawal = 500 }
+if (db.settings && db.settings.payoutHoldHours === undefined) { db.settings.payoutHoldHours = 0; db.settings.minWithdrawal = 500 }
 if (db.settings && db.settings.ticketsEnabled === undefined) { db.settings.ticketsEnabled = true; db.settings.ticketCommissionPct = 10 }
 if (db.settings && db.settings.contestsEnabled === undefined) { db.settings.contestsEnabled = true; db.settings.voteCommissionPct = 15 }
 let me = null // utilisateur connecté (mode Supabase)
@@ -358,7 +358,7 @@ const mapPurchase = (p) => ({ id: p.id, userId: p.user_id, itemType: p.item_type
 const mapSettings = (s) => ({
   commissionPct: Number(s.commission_pct), promoCommissionPct: Number(s.promo_commission_pct), promoMonths: s.promo_months,
   launchAt: ms(s.launch_at), minPrice: s.min_price, paymentMethods: s.payment_methods, purchasesEnabled: s.purchases_enabled !== false, demoPayments: s.demo_payments !== false,
-  contestsEnabled: s.contests_enabled !== false, voteCommissionPct: s.vote_commission_pct == null ? 15 : Number(s.vote_commission_pct), ticketsEnabled: s.tickets_enabled !== false, ticketCommissionPct: s.ticket_commission_pct == null ? 10 : Number(s.ticket_commission_pct), payoutHoldHours: s.payout_hold_hours == null ? 48 : Number(s.payout_hold_hours), minWithdrawal: s.min_withdrawal == null ? 500 : Number(s.min_withdrawal),
+  contestsEnabled: s.contests_enabled !== false, voteCommissionPct: s.vote_commission_pct == null ? 15 : Number(s.vote_commission_pct), ticketsEnabled: s.tickets_enabled !== false, ticketCommissionPct: s.ticket_commission_pct == null ? 10 : Number(s.ticket_commission_pct), payoutHoldHours: s.payout_hold_hours == null ? 0 : Number(s.payout_hold_hours), minWithdrawal: s.min_withdrawal == null ? 500 : Number(s.min_withdrawal),
 })
 const mapProfile = (p, email) => ({
   id: p.id, email: p.email || email, name: p.name, role: p.role, artistStatus: p.role === 'artist' ? 'approved' : 'none',
@@ -1682,10 +1682,8 @@ export const WITHDRAW_STATUS = { pending: 'En cours de traitement', paid: 'Envoy
 export function walletOf(d, user) {
   if (!user) return null
   if (REMOTE) return d.wallet ? { earned: d.wallet.earned, unlocked: d.wallet.unlocked, paid: d.wallet.paid, pending: d.wallet.pending, available: d.wallet.available, nextUnlock: d.wallet.next_unlock ? ms(d.wallet.next_unlock) : 0 } : { earned: 0, unlocked: 0, paid: 0, pending: 0, available: 0, nextUnlock: 0 }
-  const hold = (d.settings.payoutHoldHours ?? 48) * 36e5
-  const now = Date.now()
-  let earned = 0, unlocked = 0, nextUnlock = 0, manual = 0
-  const add = (net, endAt) => { earned += net; if (endAt + hold <= now) unlocked += net; else if (net > 0 && (!nextUnlock || endAt + hold < nextUnlock)) nextUnlock = endAt + hold }
+  let earned = 0, manual = 0, nextUnlock = 0
+  const add = (net) => { earned += net }
   for (const e of (d.events || []).filter((x) => x.ownerId === user.id && (x.status === 'live' || x.status === 'closed'))) {
     add(eventMoney(d, e.id).net, e.end)
     manual += (d.eventPayouts || []).filter((p) => p.eventId === e.id).reduce((t, p) => t + p.amount, 0)
@@ -1697,7 +1695,7 @@ export function walletOf(d, user) {
   const mine = (d.withdrawals || []).filter((w) => w.ownerId === user.id)
   const paid = mine.filter((w) => w.status === 'paid').reduce((t, w) => t + w.amount, 0) + manual
   const pending = mine.filter((w) => w.status === 'pending').reduce((t, w) => t + w.amount, 0)
-  return { earned, unlocked, paid, pending, available: Math.max(0, unlocked - paid - pending), nextUnlock }
+  return { earned, unlocked: earned, paid, pending, available: Math.max(0, earned - paid - pending), nextUnlock }
 }
 export const myWithdrawals = (d, user) => (user ? (d.withdrawals || []).filter((w) => w.ownerId === user.id) : [])
 export async function requestWithdrawal(user, amount, method, number) {

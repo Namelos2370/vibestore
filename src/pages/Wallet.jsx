@@ -19,12 +19,11 @@ export default function Wallet() {
   const w = walletOf(db, user)
   const list = myWithdrawals(db, user)
   const min = db.settings.minWithdrawal || 500
-  const hold = db.settings.payoutHoldHours ?? 48
   const evs = myEvents(db, user).filter((e) => e.status === 'live' || e.status === 'closed')
   const cos = db.contests.filter((c) => c.ownerId === user.id && (c.status === 'live' || c.status === 'closed'))
   const lines = [
-    ...evs.map((e) => ({ id: 'e' + e.id, title: e.title, kind: 'Billets', net: eventMoney(db, e.id).net, unlock: e.end + hold * 36e5 })),
-    ...cos.map((c) => ({ id: 'c' + c.id, title: c.title, kind: 'Votes', net: contestMoney(db, c.id).net, unlock: c.end + hold * 36e5 })),
+    ...evs.map((e) => ({ id: 'e' + e.id, title: e.title, kind: 'Billets', net: eventMoney(db, e.id).net, unlock: 0 })),
+    ...cos.map((c) => ({ id: 'c' + c.id, title: c.title, kind: 'Votes', net: contestMoney(db, c.id).net, unlock: 0 })),
   ].filter((l) => l.net > 0)
   async function submit(x) {
     x.preventDefault(); setErr(''); setOk(''); setBusy(true)
@@ -39,7 +38,7 @@ export default function Wallet() {
         <div className="stat"><span>Déjà retiré</span><b>{fcfa(w.paid)}</b></div>
         <div className="stat"><span>Total gagné</span><b>{fcfa(w.earned)}</b></div>
       </div>
-      <p className="muted small">Ton solde est la part qui te revient (ventes de billets et votes payés, commission VibeStore déjà retirée). Chaque gain est disponible {hold} h après la fin de l’événement ou du concours.{w.nextUnlock ? ` Prochain déblocage : ${fmtDate(w.nextUnlock)}.` : ''}</p>
+      <p className="muted small">Ton solde est la part qui te revient (ventes de billets et votes payés, commission VibeStore déjà retirée).</p>
 
       <form className="panel form" onSubmit={submit} noValidate>
         <h2>Retirer mon argent</h2>
@@ -71,7 +70,7 @@ export default function Wallet() {
         <h2>D’où vient mon argent</h2>
         {lines.length === 0 ? <Empty>Rien pour le moment. Tes gains apparaissent dès les premiers billets ou votes payés.</Empty> : (
           <ul className="tracks">{lines.map((l) => (
-            <li key={l.id} className="track simple"><div className="tmeta grow"><b>{l.title}</b><span>{l.kind} · {l.unlock <= Date.now() ? 'disponible' : `disponible le ${fmtDate(l.unlock)}`}</span></div><b>{fcfa(l.net)}</b></li>
+            <li key={l.id} className="track simple"><div className="tmeta grow"><b>{l.title}</b><span>{l.kind}</span></div><b>{fcfa(l.net)}</b></li>
           ))}</ul>
         )}
       </section>

@@ -1533,3 +1533,33 @@ begin
 end $$;
 revoke execute on function public.process_withdrawal(uuid, boolean, text) from public, anon;
 grant execute on function public.process_withdrawal(uuid, boolean, text) to authenticated;
+
+-- ============================================================
+-- v1.15 : retraits libres, sans délai de déblocage (la part nette de chaque vente est retirable tout de suite)
+-- ============================================================
+update public.settings set payout_hold_hours = 0 where id = 1;
+alter table public.settings alter column payout_hold_hours set default 0;
+create or replace function public._wallet(p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare s public.settings%rowtype; earned bigint := 0; unlocked bigint := 0; manual bigint; paid bigint; pend bigint; nxt timestamptz;
+begin
+  select * into s from public.settings where id = 1;
+  select coalesce(sum(x.net), 0), coalesce(sum(x.net) filter (where x.unlock_at <= now()), 0), min(x.unlock_at) filter (where x.unlock_at > now() and x.net > 0)
+    into earned, unlocked, nxt
+  from (
+    select round(sum(t.price * (1 - t.commission_pct / 100.0)))::bigint as net, e.ends_at + make_interval(hours => s.payout_hold_hours) as unlock_at
+      from public.events e join public.tickets t on t.event_id = e.id and t.status in ('valid','used')
+      where e.owner_id = p_user and e.status in ('live','closed') group by e.id
+    union all
+    select round(sum(v.amount * (1 - v.commission_pct / 100.0)))::bigint, c.ends_at + make_interval(hours => s.payout_hold_hours)
+      from public.contests c join public.contest_votes v on v.contest_id = c.id and v.status = 'paid'
+      where c.owner_id = p_user and c.status in ('live','closed') group by c.id
+  ) x;
+  select coalesce((select sum(p.amount) from public.event_payouts p join public.events e on e.id = p.event_id where e.owner_id = p_user), 0)
+       + coalesce((select sum(p.amount) from public.contest_payouts p join public.contests c on c.id = p.contest_id where c.owner_id = p_user), 0) into manual;
+  select coalesce(sum(amount) filter (where status = 'paid'), 0), coalesce(sum(amount) filter (where status = 'pending'), 0) into paid, pend
+    from public.withdrawals where owner_id = p_user;
+  return jsonb_build_object('earned', earned, 'unlocked', earned, 'paid', paid + manual, 'pending', pend,
+    'available', greatest(0, earned - paid - manual - pend), 'next_unlock', nxt, 'hold_hours', s.payout_hold_hours, 'min_withdrawal', s.min_withdrawal);
+end $$;
+revoke execute on function public._wallet(uuid) from public, anon, authenticated;

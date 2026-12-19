@@ -85,7 +85,6 @@ export function Terms() {
       <h2>9. Portefeuille et reversements aux organisateurs</h2>
       <ul>
         <li>Les paiements des billets et des votes sont encaissés par {SITE.name}. L’espace « Mon portefeuille » de l’organisateur est un décompte de la somme qui lui est due (ventes payées et confirmées, commission de {SITE.name} déduite) ; ce n’est ni un compte bancaire ni un compte de monnaie électronique, et il ne produit pas d’intérêts.</li>
-        <li>Les gains d’un événement ou d’un concours sont retirables après un délai de déblocage après sa fin (affiché dans le portefeuille), pour permettre de traiter les litiges et les fraudes.</li>
         <li>L’organisateur demande un retrait depuis son portefeuille, pour un montant minimum affiché dans l’application. {SITE.name} envoie l’argent sur le numéro Mobile Money indiqué, en principe sous 24 à 48 h. L’organisateur est responsable de l’exactitude du numéro : un envoi vers un mauvais numéro ne peut pas être annulé.</li>
         <li>{SITE.name} peut retenir ou refuser un retrait en cas de fraude, de litige ou de contenu contraire à ces conditions, et peut demander les justificatifs nécessaires. La commission de {SITE.name} n’est jamais remboursable.</li>
       </ul>

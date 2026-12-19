@@ -23,7 +23,6 @@ function Row({ admin, w }) {
 
 export default function AdminWithdrawals({ admin }) {
   const db = useDb()
-  const [hold, setHold] = useState(db.settings.payoutHoldHours)
   const [min, setMin] = useState(db.settings.minWithdrawal)
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
@@ -35,13 +34,12 @@ export default function AdminWithdrawals({ admin }) {
       <section className="panel form">
         <h2>Règles des retraits</h2>
         <div className="row wrap">
-          <label className="field grow"><span>Délai de déblocage après la fin (heures)</span><input id="hold" type="number" min="0" max="720" value={hold} onChange={(e) => setHold(e.target.value)} /></label>
           <label className="field grow"><span>Retrait minimum (FCFA)</span><input id="minw" type="number" min="100" value={min} onChange={(e) => setMin(e.target.value)} /></label>
-          <button className="btn small buy" type="button" onClick={() => { setErr(''); setOk(''); updateSettings({ payoutHoldHours: Number(hold), minWithdrawal: Number(min) }).then(() => setOk('Enregistré.')).catch((e) => setErr(e.message)) }}>Enregistrer</button>
+          <button className="btn small buy" type="button" onClick={() => { setErr(''); setOk(''); updateSettings({ minWithdrawal: Number(min) }).then(() => setOk('Enregistré.')).catch((e) => setErr(e.message)) }}>Enregistrer</button>
         </div>
         {err && <p className="err" role="alert">{err}</p>}
         {ok && <p className="ok" role="status">{ok}</p>}
-        <p className="muted small">Les gains d’un événement ou d’un concours deviennent retirables {db.settings.payoutHoldHours} h après sa fin. Ce délai te protège d’un organisateur qui retirerait tout avant d’annuler.</p>
+        <p className="muted small">Chaque organisateur peut demander un retrait à tout moment, dès que son solde atteint le minimum.</p>
       </section>
       <section className="panel">
         <h2>Retraits à traiter ({pending.length})</h2>

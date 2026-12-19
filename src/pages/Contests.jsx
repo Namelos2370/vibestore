@@ -12,7 +12,6 @@ export default function Contests() {
   return (
     <>
       <h1 className="h1">Concours</h1>
-      <p className="muted">Choisis ton candidat, achète tes votes par Mobile Money et fais monter son classement. Tu organises un concours ou un événement ? <Link to="/organisateur">Crée ton concours gratuitement</Link>.</p>
       {list.length === 0 ? <Empty>Aucun concours en cours pour le moment.</Empty> : (
         <div className="cgrid">
           {list.map((c) => {
