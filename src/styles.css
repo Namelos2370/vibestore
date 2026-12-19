@@ -36,7 +36,7 @@
 .themeseg button { background: transparent; border: 0; color: var(--muted); font: 700 14px var(--body); padding: 8px 14px; cursor: pointer; }
 .themeseg button[aria-pressed='true'] { background: var(--violet); color: #fff; }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; overflow-x: clip; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
   font-family: var(--body); font-size: 17px; line-height: 1.55;
@@ -338,9 +338,11 @@ textarea{width:100%;font:inherit;color:inherit;background:var(--surface);border:
 .clipmodal video{max-width:100%;max-height:78vh;border-radius:16px;background:#000}
 .clipmodal .cbox{display:flex;flex-direction:column;gap:12px;align-items:center;max-width:900px;width:100%}
 
-.mediaswitch{display:inline-flex;gap:4px;background:var(--surface2);border:1px solid var(--line);border-radius:99px;padding:4px;margin:6px 0 14px}
-.mediaswitch a{padding:8px 18px;border-radius:99px;font-weight:700;color:var(--muted,#A59FC0);text-decoration:none}
+.mediaswitch{display:flex;max-width:100%;overflow-x:auto;scrollbar-width:none;gap:2px;background:var(--surface2);border:1px solid var(--line);border-radius:99px;padding:4px;margin:6px 0 14px}
+.mediaswitch::-webkit-scrollbar{display:none}
+.mediaswitch a{flex:1 0 auto;text-align:center;white-space:nowrap;padding:8px 14px;border-radius:99px;font-weight:700;color:var(--muted,#A59FC0);text-decoration:none}
 .mediaswitch a.active{background:linear-gradient(135deg,#8B5CF6,#6D3FD8);color:#fff}
+@media (max-width:480px){.mediaswitch a{padding:8px 8px;font-size:14px}}
 .clipgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px}
 .clipcard{background:var(--surface,#151222);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:flex;flex-direction:column}
 .clipcard.on{border-color:#8B5CF6}
