@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 const KEY = 'vibestore.assistant'
 export const ASSISTANTS = [
   { id: 'girl', name: 'VibeGirl', fem: true, variant: 'girl-up-top', fade: true, thumb: 'girl-bust' },
-  { id: 'max', name: 'VibeMax', fem: false, variant: 'max-present-top', fade: true, thumb: 'max-point' },
+  { id: 'max', name: 'VibeMax', fem: false, variant: 'max-present-top', fade: true, left: true, thumb: 'max-point' },
   { id: 'bot', name: 'VibeBot', fem: false, variant: 'bot-pose', fade: false, thumb: 'bot-pose' },
   { id: 'fox', name: 'VibeFox', fem: false, variant: 'bust', fade: false, thumb: 'bust' },
 ]

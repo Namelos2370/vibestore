@@ -26,9 +26,9 @@ export default function Mascot({ variant = 'bust', mood = 'idle', size = 200, cl
 }
 
 // En-tête de page : titre à gauche, personnage à droite
-export function PageHead({ title, variant, size = 100, fade = false, children }) {
+export function PageHead({ title, variant, size = 100, fade = false, left = false, children }) {
   return (
-    <div className="pagehead">
+    <div className={`pagehead${left ? ' rev' : ''}`}>
       <div className="phtext"><h1 className="h1">{title}</h1>{children}</div>
       <Mascot variant={variant} mood="peek" size={size} fade={fade} />
     </div>

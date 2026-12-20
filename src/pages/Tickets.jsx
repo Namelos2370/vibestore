@@ -12,7 +12,7 @@ export default function Tickets() {
   const list = publicEvents(db)
   return (
     <>
-      <PageHead title="Billets" variant="max-present-top" size={96} fade />
+      <PageHead title="Billets" variant="max-present-top" size={96} fade left />
       {list.length === 0 ? <Empty>Aucun événement en vente pour le moment.</Empty> : (
         <div className="cgrid">
           {list.map((e) => <EventCard key={e.id} e={e} db={db} />)}

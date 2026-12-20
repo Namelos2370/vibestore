@@ -12,7 +12,7 @@ export default function Assistant({ tip, children }) {
   if (hidden) return null
   const close = () => { try { localStorage.setItem(k(tip), '1') } catch {} setHidden(true) }
   return (
-    <aside className="assist" aria-label={`Conseil de ${a.name}`}>
+    <aside className={`assist${a.left ? ' rev' : ''}`} aria-label={`Conseil de ${a.name}`}>
       <div className="assisttext">
         <b>{a.name}, ton assistant{a.fem ? 'e' : ''}</b>
         <p>{children}</p>

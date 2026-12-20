@@ -774,3 +774,7 @@ body.touring .cookies,body.touring .installbar,body.touring .install{display:non
 .apick button.on{border-color:var(--violet);background:color-mix(in srgb,var(--violet) 12%,transparent);color:var(--ink)}
 .avchip{width:46px;height:46px;border-radius:50%;overflow:hidden;background:var(--surface2);display:block}
 .avchip img{width:100%;height:100%;object-fit:cover;object-position:50% 6%;display:block}
+
+.pagehead.rev{flex-direction:row-reverse;justify-content:flex-end}
+.assist.rev{flex-direction:row-reverse;padding:12px 14px 0 4px}
+.assist.rev .assistx{right:8px}
