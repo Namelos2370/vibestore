@@ -1,10 +1,12 @@
 import { useState } from 'react'
 
 // VibeFox (renard) et VibeBot (robot assistant). Images détourées dans /public/mascot, animations en CSS (silencieuses).
-// variant : 'full' / 'bust' (VibeFox), 'bot-bag' / 'bot-pose' (VibeBot). mood : 'idle' (flotte), 'cheer' (saute de joie), 'peek' (petit balancement)
+// variant : 'full' / 'bust' (VibeFox), 'bot-bag' / 'bot-pose' (VibeBot), 'girl-cheer' / 'girl-bust' (VibeGirl, concours), 'max-point' (VibeMax, musique et clips). mood : 'idle' (flotte), 'cheer' (saute de joie), 'peek' (petit balancement)
+const NAMES = { bot: 'VibeBot, l’assistant de VibeStore', girl: 'VibeGirl, la mascotte des concours', max: 'VibeMax, la mascotte de la musique', fox: 'VibeFox, la mascotte de VibeStore' }
 const IMG = {
   full: ['fox-full', 560, 1094], bust: ['fox-bust', 720, 938],
   'bot-bag': ['bot-bag', 520, 637], 'bot-pose': ['bot-pose', 520, 747],
+  'girl-cheer': ['girl-cheer', 480, 735], 'girl-bust': ['girl-bust', 400, 555], 'max-point': ['max-point', 460, 643],
 }
 export default function Mascot({ variant = 'bust', mood = 'idle', size = 200, className = '', alt = '' }) {
   const [hop, setHop] = useState(false)
@@ -15,8 +17,18 @@ export default function Mascot({ variant = 'bust', mood = 'idle', size = 200, cl
   const h = Math.round(size * ratio)
   function tap() { setHop(true); setTimeout(() => setHop(false), 700) }
   return (
-    <span className={`mascot m-${mood}${hop ? ' hop' : ''} ${className}`.trim()} style={{ width: w, height: h }} onClick={tap} role="img" aria-label={alt || (variant.startsWith('bot') ? 'VibeBot, l’assistant de VibeStore' : 'VibeFox, la mascotte de VibeStore')}>
+    <span className={`mascot m-${mood}${hop ? ' hop' : ''} ${className}`.trim()} style={{ width: w, height: h }} onClick={tap} role="img" aria-label={alt || NAMES[variant.split('-')[0]] || NAMES.fox}>
       <img src={src} alt="" width={w} height={h} loading="lazy" decoding="async" draggable="false" />
     </span>
+  )
+}
+
+// En-tête de page : titre à gauche, personnage à droite
+export function PageHead({ title, variant, size = 100, children }) {
+  return (
+    <div className="pagehead">
+      <div className="phtext"><h1 className="h1">{title}</h1>{children}</div>
+      <Mascot variant={variant} mood="peek" size={size} />
+    </div>
   )
 }

@@ -1,3 +1,4 @@
+import { PageHead } from '../components/Mascot'
 import { usePageMeta } from '../lib/seo'
 import { useMemo, useState } from 'react'
 import { useDb, catalog, likeCount, activePromos, trackPromoView, featuredFirst, artistLine } from '../lib/store'
@@ -18,7 +19,7 @@ export default function Clips() {
   const fresh = [...list].sort((a, b) => (b.album.createdAt || 0) - (a.album.createdAt || 0))
   return (
     <>
-      <h1 className="h1">Clips</h1>
+      <PageHead title="Clips" variant="max-point" size={96} />
       <MediaSwitch />
       <p className="muted">Les clips des artistes. Regarde gratuitement un extrait de 30 s, puis achète le clip pour le voir en entier et le télécharger.</p>
       <label className="field">

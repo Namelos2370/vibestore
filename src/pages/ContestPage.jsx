@@ -49,7 +49,7 @@ function VotePanel({ c, cand, onClose }) {
       {done ? (
         <div className="votedone">
           <Confetti />
-          <div className="votefox"><Mascot variant="bust" mood="cheer" size={120} className="m-enter" /></div>
+          <div className="votefox"><Mascot variant="girl-cheer" mood="cheer" size={150} className="m-enter" /></div>
           <h2 className="vdtitle">Félicitations, merci d’avoir voté !</h2>
           <p className="ok" role="status">{n} vote{n > 1 ? 's' : ''} ajouté{n > 1 ? 's' : ''} pour {cand.name}.</p>
           <div className="vdbtns">

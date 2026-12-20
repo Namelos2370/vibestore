@@ -1,3 +1,4 @@
+import { PageHead } from '../components/Mascot'
 import { usePageMeta } from '../lib/seo'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -56,7 +57,7 @@ export default function Explore() {
 
   return (
     <>
-      <h1 className="h1">Musique</h1>
+      <PageHead title="Musique" variant="max-point" size={96} />
       <MediaSwitch />
       <label className="field">
         <span>Rechercher un titre, un album ou un artiste</span>

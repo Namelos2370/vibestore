@@ -729,3 +729,8 @@ main section,main .card{min-width:0;max-width:100%}
 .notfound .nffox{display:flex;justify-content:center;margin-bottom:6px}
 @media(max-width:720px){.herofox{min-height:0;order:-1}.herofox:before{width:260px;height:260px}}
 @media(prefers-reduced-motion:reduce){.mascot,.m-idle,.m-peek,.m-cheer,.mascot.hop,.mascot.m-enter{animation:none!important}}
+.pagehead{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-bottom:8px}
+.pagehead .phtext{min-width:0;flex:1}
+.pagehead .h1{margin-bottom:6px}
+.pagehead .mascot{flex:none;margin-bottom:-4px}
+@media(max-width:720px){.pagehead .mascot{transform-origin:50% 100%}}

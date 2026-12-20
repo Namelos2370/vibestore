@@ -3,6 +3,7 @@ import { usePageMeta } from '../lib/seo'
 import { useDb, contestsOn, publicContests } from '../lib/store'
 import { Empty } from '../components/ui'
 import { ContestCard } from '../components/HomeBlocks'
+import { PageHead } from '../components/Mascot'
 
 export default function Contests() {
   usePageMeta({ title: 'Concours et votes', description: 'Vote pour tes candidats préférés : concours, élections de miss, talents et événements. Chaque vote soutient le candidat et l’organisateur.' })
@@ -11,7 +12,7 @@ export default function Contests() {
   const list = publicContests(db)
   return (
     <>
-      <h1 className="h1">Concours</h1>
+      <PageHead title="Concours" variant="girl-bust" size={84} />
       {list.length === 0 ? <Empty>Aucun concours en cours pour le moment.</Empty> : (
         <div className="cgrid">
           {list.map((c) => <ContestCard key={c.id} c={c} db={db} />)}
