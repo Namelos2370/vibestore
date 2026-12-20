@@ -12,6 +12,7 @@ const OFF = 'vibestore.nudges'
 const MAX_PER_SESSION = 3
 const GAP_MS = 90000
 const DAY = 864e5
+const NOEL_END = new Date('2027-01-02T00:00:00').getTime() // offre de Noël Blue Energy : jusqu'au 1er janvier inclus
 const num = (k) => { try { return Number(localStorage.getItem(k) || 0) } catch { return 0 } }
 const put = (k, v) => { try { localStorage.setItem(k, String(v)) } catch { /* stockage refusé */ } }
 const sget = (k) => { try { return Number(sessionStorage.getItem(k) || 0) } catch { return 0 } }
@@ -37,6 +38,7 @@ const RULES = [
   { id: 'signup', who: 'fox', delay: 45000, every: 7, when: (c) => !c.user && c.pages >= 3 && !c.path.startsWith('/compte'), text: 'Crée ton compte gratuit pour acheter de la musique et des billets, et garder tout au même endroit. Voter reste libre.', cta: ['Créer mon compte', '/compte'] },
   { id: 'artist-new', who: 'max', delay: 6000, every: 7, when: (c) => c.isArtist && c.path === '/studio' && c.artistTitles === 0, text: 'Ton studio est prêt. Publie ton premier titre ou clip : tu fixes ton prix dès 500 FCFA et tu suis tes ventes ici.' },
   { id: 'first-buy', who: 'fox', delay: 5000, every: 30, when: (c) => c.bought > 0 && c.path === '/bibliotheque', text: 'Tout ce que tu as acheté se retrouve ici, à écouter quand tu veux. Merci de soutenir les artistes !' },
+  { id: 'be-noel', who: 'fox', sponsor: true, delay: 15000, every: 2, when: (c) => Date.now() < NOEL_END && !c.path.startsWith('/compte') && c.path !== '/panier', text: 'Offre spéciale Noël sur tous les articles Blue Energy. Profites-en avant la fin des fêtes !', cta: ['Voir l’offre', BE_URL, true] },
   { id: 'be-home', who: 'max', sponsor: true, delay: 60000, every: 10, when: (c) => c.path === '/', text: 'VibeStore est propulsé par Blue Energy, streetwear premium conçu au Cameroun. Elevate your standard.', cta: ['Découvrir Blue Energy', BE_URL, true] },
   { id: 'be-events', who: 'girl', sponsor: true, delay: 30000, every: 14, when: (c) => c.path.startsWith('/billets') || c.path === '/concours', text: 'Une sortie en vue ? Passe en Blue Energy, la marque camerounaise partenaire de VibeStore.', cta: ['Voir la collection', BE_URL, true] },
   { id: 'be-music', who: 'fox', sponsor: true, delay: 45000, every: 14, when: (c) => c.path === '/explorer' || c.path.startsWith('/sortie'), text: 'Le son, c’est le style aussi. Découvre Blue Energy, notre partenaire officiel.', cta: ['Découvrir', BE_URL, true] },
