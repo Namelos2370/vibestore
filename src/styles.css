@@ -778,3 +778,13 @@ body.touring .cookies,body.touring .installbar,body.touring .install{display:non
 .pagehead.rev{flex-direction:row-reverse;justify-content:flex-end}
 .assist.rev{flex-direction:row-reverse;padding:12px 14px 0 4px}
 .assist.rev .assistx{right:8px}
+
+.nudge{position:fixed;left:12px;right:12px;z-index:45;max-width:440px;margin:0 auto;display:flex;align-items:flex-end;gap:10px;padding:12px 34px 12px 8px;border-radius:18px;background:var(--surface);border:1.5px solid color-mix(in srgb,var(--violet) 45%,var(--line));box-shadow:0 12px 34px rgba(40,20,90,.28);animation:nudgein .45s cubic-bezier(.2,.9,.3,1.2)}
+.nudge .mascot{flex:none;margin-bottom:-12px}
+.nudgebody b{font:800 13px var(--body);color:var(--violet)}
+.nudgebody p{margin:2px 0 8px;font-size:14px;line-height:1.4;color:var(--ink)}
+.nudgebtns{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.nudge .assistx{top:6px;right:8px}
+@keyframes nudgein{from{transform:translateY(24px) scale(.96);opacity:0}to{transform:none;opacity:1}}
+@media (min-width:721px){.nudge{left:20px;right:auto;margin:0}}
+@media (prefers-reduced-motion:reduce){.nudge{animation:none}}

@@ -5,12 +5,24 @@ import { autoPush, catalog, featuredFirst, owns, useDb, useUser, useUnread, sign
 import { AddButton, Cover } from './ui'
 import InstallPrompt from './InstallPrompt'
 import Tour, { openTour } from './Tour'
+import Nudger, { nudgesOn, setNudges } from './Nudger'
 import { PoweredBy } from './BlueEnergy'
 import { Icon, Verified } from './Icon'
 import { openCookieSettings } from './CookieBanner'
 import { useTheme, THEMES } from '../lib/theme'
 import { SITE } from '../lib/site'
 import { useAssistant, ASSISTANTS } from '../lib/assistant'
+
+export function NudgeSwitch() {
+  const [on, setOn] = useState(nudgesOn)
+  useEffect(() => { const f = () => setOn(nudgesOn()); window.addEventListener('vibestore:nudges', f); return () => window.removeEventListener('vibestore:nudges', f) }, [])
+  return (
+    <span className="themeseg" role="group" aria-label="Conseils des mascottes">
+      <button type="button" aria-pressed={on} onClick={() => setNudges(true)}>Oui</button>
+      <button type="button" aria-pressed={!on} onClick={() => setNudges(false)}>Non</button>
+    </span>
+  )
+}
 
 export function AssistantPick() {
   const [cur, setCur] = useAssistant()
@@ -100,6 +112,9 @@ function Drawer({ open, onClose }) {
             <div className="dtheme"><AssistantPick /><p className="muted small">Il te donne des conseils dans tes concours et événements. VibeGirl par défaut.</p></div>
           </>
         )}
+
+        <p className="dtitle">Conseils des mascottes</p>
+        <div className="dtheme"><NudgeSwitch /></div>
 
         <p className="dtitle">Aide et informations</p>
         <Row to="/confidentialite">Confidentialité</Row>
@@ -277,6 +292,7 @@ export default function Layout() {
       <Player />
       <InstallPrompt />
       <Tour />
+      <Nudger />
       <nav className="tabbar" aria-label="Navigation mobile">
         {[
           ['/', 'Accueil', 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', true],
