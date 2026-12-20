@@ -762,3 +762,9 @@ main section,main .card{min-width:0;max-width:100%}
 body.touring .cookies,body.touring .installbar,body.touring .install{display:none!important}
 @media(max-width:720px){.tourstack{left:12px;right:12px;transform:none;width:auto!important}.tourstack.tourtop{left:12px;transform:none}}
 @media(prefers-reduced-motion:reduce){.tourspot,.tourarrow,.tournext,.tourmasin{animation:none!important;transition:none!important}}
+.assist{position:relative;display:flex;align-items:flex-end;gap:8px;background:color-mix(in srgb,var(--violet) 9%,var(--surface));border:1px solid color-mix(in srgb,var(--violet) 28%,var(--line));border-radius:16px;padding:12px 4px 0 14px;margin:12px 0;overflow:hidden}
+.assisttext{flex:1;min-width:0;padding-bottom:12px}
+.assisttext b{display:block;font-size:13px;color:var(--violet);margin-bottom:2px}
+.assisttext p{margin:0;font-size:14.5px;line-height:1.45}
+.assist .mascot{flex:none;margin-bottom:-2px}
+.assistx{position:absolute;top:4px;right:8px;background:none;border:0;color:var(--muted);font-size:22px;line-height:1;cursor:pointer;padding:2px 6px}

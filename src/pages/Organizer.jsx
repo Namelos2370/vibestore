@@ -1,3 +1,4 @@
+import Assistant from '../components/Assistant'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
@@ -192,12 +193,20 @@ function Detail({ c }) {
         <Link className="btn buy small" to={`/concours/${c.id}`}>Voir la page publique</Link>
         {reg && !(db.contestVotes || []).some((v) => v.contestId === c.id) && <button className="btn ghost small danger" type="button" onClick={() => window.confirm('Supprimer ce concours ?') && run(() => deleteContest(user, c.id))()}>Supprimer</button>}
       </div>
+      <Assistant tip={'org-c-' + c.phase}>{PHASE_TIPS[c.phase]}</Assistant>
       <Phases c={c} />
       {reg && <Registrations c={c} />}
       <Candidates c={c} locked={!candidatesEditable(db, c)} />
       {c.phase !== 'registration' && <Stats c={c} />}
     </>
   )
+}
+
+const PHASE_TIPS = {
+  registration: 'Phase Inscriptions : partage le lien d’inscription (WhatsApp ou copier) pour que les candidats s’inscrivent, accepte les bons profils, puis passe aux votes. Il te faut au moins 2 candidats.',
+  voting: 'Les votes sont ouverts. Les inscriptions et l’ajout de candidats sont verrouillés. Partage la page du concours autour de toi pour récolter un maximum de votes, puis passe aux résultats quand tu veux.',
+  results: 'Les résultats sont visibles par tout le monde. Quand tu es prêt, passe à la dernière étape pour terminer le concours.',
+  ended: 'Concours terminé. Tes gains sont dans ton portefeuille : tu peux demander un retrait dès 500 FCFA, traité sous 24 à 48 h.',
 }
 
 export default function Organizer() {
@@ -221,6 +230,8 @@ export default function Organizer() {
     <>
       <h1 className="h1">Espace organisateur</h1>
       <p className="muted">Création gratuite. Commission de {db.settings.voteCommissionPct} % sur chaque vote.</p>
+      {creating && <Assistant tip="org-c-new">Pas de dates à fixer. Ajoute une belle photo de couverture, une description et un règlement clair (conditions, récompenses), puis choisis le prix du vote.</Assistant>}
+      {!creating && !c && mine.length === 0 && <Assistant tip="org-c-first">Bienvenue ! Crée ton premier concours en 2 minutes : titre, description, règlement et prix du vote. Il est publié tout de suite, puis tu le pilotes phase par phase.</Assistant>}
       {creating ? <Editor onDone={(id) => { setCreating(false); setSel(id) }} /> : c ? (
         <>
           <button className="btn ghost small" type="button" onClick={() => setSel(null)}>← Mes concours</button>

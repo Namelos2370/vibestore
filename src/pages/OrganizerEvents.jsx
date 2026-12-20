@@ -1,3 +1,4 @@
+import Assistant from '../components/Assistant'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
@@ -190,6 +191,9 @@ export default function OrganizerEvents() {
     <>
       <h1 className="h1">Mes événements</h1>
       <p className="muted">Création gratuite. Commission de {db.settings.ticketCommissionPct} % sur chaque billet.</p>
+      {creating && <Assistant tip="org-e-new">Tu peux créer plusieurs types de billets (Standard, VIP…), chacun avec son prix, dès 500 FCFA, et sa quantité. Il en faut au moins un.</Assistant>}
+      {!creating && !e && mine.length === 0 && <Assistant tip="org-e-first">Bienvenue ! Crée ton premier événement : lieu, date et au moins un type de billet. Il est publié tout de suite et tu peux vendre dans la foulée.</Assistant>}
+      {!creating && e && <Assistant tip="org-e-detail">Partage le lien de ton événement pour vendre des billets. Le jour J, ouvre le scanner avec ton téléphone : chaque QR code ne peut entrer qu’une seule fois.</Assistant>}
       {creating ? <Editor onDone={(id) => { setCreating(false); setSel(id) }} /> : e ? (
         <>
           <button className="btn ghost small" type="button" onClick={() => setSel(null)}>← Mes événements</button>
