@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useDb, useUser, contestsOn, ticketsOn, featuredFirst, catalog, fcfa, trialDaysLeft, MIN_PRICE } from '../lib/store'
 import { ClipCard } from '../components/ui'
+import Mascot from '../components/Mascot'
 import { EntryTiles, ContestsShelf, EventsShelf } from '../components/HomeBlocks'
 import { PoweredBy, PartnerBand } from '../components/BlueEnergy'
 import Dashboard from './Dashboard'
@@ -28,7 +29,7 @@ export default function Home() {
           </div>
           <PoweredBy />
         </div>
-        <img className="herologo" src="/logo.jpg" alt="Logo VibeStore : casque audio et panier" width="420" height="420" />
+        <div className="herofox"><Mascot variant="full" mood="idle" size={window.innerWidth <= 720 ? 140 : 270} className="m-enter" alt="VibeFox, la mascotte de VibeStore" /></div>
       </section>
 
       <EntryTiles />

@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
 import { useDb, useUser, contestsOn, contestCandidates, contestState, votingOpen, registrationOpen, submitApplication, contestResults, rankingVisible, castVotes, payVotes, livePayments, fcfa, VOTE_PACKS } from '../lib/store'
 import { Empty } from '../components/ui'
+import Mascot from '../components/Mascot'
 import { Pic, stateLabel, fmtDate } from '../components/contest'
 
 /** Pluie de paillettes (CSS seulement) ; désactivée si l'appareil demande moins d'animations. */
@@ -48,6 +49,7 @@ function VotePanel({ c, cand, onClose }) {
       {done ? (
         <div className="votedone">
           <Confetti />
+          <div className="votefox"><Mascot variant="bust" mood="cheer" size={120} className="m-enter" /></div>
           <h2 className="vdtitle">Félicitations, merci d’avoir voté !</h2>
           <p className="ok" role="status">{n} vote{n > 1 ? 's' : ''} ajouté{n > 1 ? 's' : ''} pour {cand.name}.</p>
           <div className="vdbtns">

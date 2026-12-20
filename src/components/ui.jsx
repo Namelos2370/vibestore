@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import Mascot from './Mascot'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { useApp } from '../lib/AppContext'
 import { useDb, useUser, commentCount, myLikes, likeCount, toggleLike, owns, fcfa, mmss, coverUrl, purchasesOn, isClip, isFeatured, featsOf, clipPreviewUrl } from '../lib/store'
@@ -108,7 +109,7 @@ export function AlbumCard({ al }) {
 }
 
 export function Empty({ children }) {
-  return <p className="empty">{children}</p>
+  return <div className="empty withfox"><Mascot variant="bust" mood="peek" size={78} /><span>{children}</span></div>
 }
 
 export function youtubeId(u) {
