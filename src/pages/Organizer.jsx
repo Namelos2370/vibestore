@@ -2,7 +2,7 @@ import Assistant from '../components/Assistant'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
-import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, reviewApplication, contestResults, contestMoney, contestCommission, createContest, updateContest, setContestPhase, deleteContest, saveCandidate, deleteCandidate, fcfa, MIN_VOTE_PRICE, CONTEST_PHASES } from '../lib/store'
+import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, reviewApplication, contestResults, contestMoney, createContest, updateContest, setContestPhase, deleteContest, saveCandidate, deleteCandidate, fcfa, MIN_VOTE_PRICE, CONTEST_PHASES } from '../lib/store'
 import { Empty } from '../components/ui'
 import { Pic, stateLabel } from '../components/contest'
 
@@ -94,7 +94,6 @@ function Stats({ c }) {
   const db = useDb()
   const m = contestMoney(db, c.id)
   const r = contestResults(db, c)
-  const pct = contestCommission(db, c.id)
   function csv() {
     const rows = [['Candidat', 'Votes', 'Part (%)'], ...r.list.map((x) => [x.name, x.votes, x.pct])]
     const text = rows.map((l) => l.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n')
@@ -106,7 +105,7 @@ function Stats({ c }) {
       <div className="stats">
         <div className="stat"><span>Votes payés</span><b>{m.votes.toLocaleString('fr-FR')}</b></div>
         <div className="stat"><span>Encaissé par les votants</span><b>{fcfa(m.gross)}</b></div>
-        <div className="stat"><span>Commission VibeStore ({pct} %)</span><b>{fcfa(m.commission)}</b></div>
+        <div className="stat"><span>Commission VibeStore</span><b>{fcfa(m.commission)}</b></div>
         <div className="stat"><span>Ta part</span><b>{fcfa(m.net)}</b></div>
         <div className="stat"><span>Déjà versé</span><b>{fcfa(m.paid)}</b></div>
         <div className="stat"><span>Reste à recevoir</span><b>{fcfa(m.due)}</b></div>
@@ -229,7 +228,7 @@ export default function Organizer() {
   return (
     <>
       <h1 className="h1">Espace organisateur</h1>
-      <p className="muted">Création gratuite. Commission de {db.settings.voteCommissionPct} % sur chaque vote.</p>
+      <p className="muted">Création gratuite.</p>
       {creating && <Assistant tip="org-c-new">Pas de dates à fixer. Ajoute une belle photo de couverture, une description et un règlement clair (conditions, récompenses), puis choisis le prix du vote.</Assistant>}
       {!creating && !c && mine.length === 0 && <Assistant tip="org-c-first">Bienvenue ! Crée ton premier concours en 2 minutes : titre, description, règlement et prix du vote. Il est publié tout de suite, puis tu le pilotes phase par phase.</Assistant>}
       {creating ? <Editor onDone={(id) => { setCreating(false); setSel(id) }} /> : c ? (

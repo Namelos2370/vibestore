@@ -2,10 +2,10 @@
 import { useEffect, useState } from 'react'
 const KEY = 'vibestore.assistant'
 export const ASSISTANTS = [
-  { id: 'girl', name: 'VibeGirl', fem: true, variant: 'girl-up-top', fade: true, thumb: 'girl-bust' },
-  { id: 'max', name: 'VibeMax', fem: false, variant: 'max-present-top', fade: true, left: true, thumb: 'max-point' },
-  { id: 'bot', name: 'VibeBot', fem: false, variant: 'bot-pose', fade: false, thumb: 'bot-pose' },
-  { id: 'fox', name: 'VibeFox', fem: false, variant: 'bust', fade: false, thumb: 'bust' },
+  { id: 'girl', name: 'VibeGirl', fem: true, variant: 'girl-up-top', poses: ['girl-up-top', 'girl-phone-top'], fade: true, thumb: 'girl-bust' },
+  { id: 'max', name: 'VibeMax', fem: false, variant: 'max-present-top', poses: ['max-present-top', 'max-thumb-top', 'max-point'], fade: true, left: true, thumb: 'max-point' },
+  { id: 'bot', name: 'VibeBot', fem: false, variant: 'bot-pose', poses: ['bot-pose', 'bot-bag'], fade: false, thumb: 'bot-pose' },
+  { id: 'fox', name: 'VibeFox', fem: false, variant: 'bust', poses: ['bust'], fade: false, thumb: 'bust' },
 ]
 export const DEFAULT_ASSISTANT = 'girl'
 export function getAssistantId() {

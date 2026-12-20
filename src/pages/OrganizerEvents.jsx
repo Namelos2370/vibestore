@@ -2,7 +2,7 @@ import Assistant from '../components/Assistant'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
-import { useDb, useUser, ticketsOn, myEvents, eventState, eventTypes, eventMoney, eventCommission, eventEditable, typeSold, createEvent, updateEvent, submitEvent, withdrawEvent, deleteEvent, saveTicketType, deleteTicketType, fcfa, PAYOUT_METHODS, MIN_TICKET_PRICE } from '../lib/store'
+import { useDb, useUser, ticketsOn, myEvents, eventState, eventTypes, eventMoney, eventEditable, typeSold, createEvent, updateEvent, submitEvent, withdrawEvent, deleteEvent, saveTicketType, deleteTicketType, fcfa, PAYOUT_METHODS, MIN_TICKET_PRICE } from '../lib/store'
 import { Empty } from '../components/ui'
 import Scanner from '../components/Scanner'
 import { Pic, evStateLabel, toLocalInput, fmtDate, evPlace } from '../components/contest'
@@ -54,7 +54,6 @@ function Types({ e }) {
 function Stats({ e }) {
   const db = useDb()
   const m = eventMoney(db, e.id)
-  const pct = eventCommission(db, e.id)
   function csv() {
     const rows = [['Type', 'Prix', 'Vendus', 'Entrés'], ...eventTypes(db, e.id).map((t) => {
       const ts = db.tickets.filter((x) => x.typeId === t.id && (x.status === 'valid' || x.status === 'used'))
@@ -70,7 +69,7 @@ function Stats({ e }) {
         <div className="stat"><span>Billets vendus</span><b>{m.sold}</b></div>
         <div className="stat"><span>Déjà entrés</span><b>{m.entered}</b></div>
         <div className="stat"><span>Encaissé</span><b>{fcfa(m.gross)}</b></div>
-        <div className="stat"><span>Commission VibeStore ({pct} %)</span><b>{fcfa(m.commission)}</b></div>
+        <div className="stat"><span>Commission VibeStore</span><b>{fcfa(m.commission)}</b></div>
         <div className="stat"><span>Ta part</span><b>{fcfa(m.net)}</b></div>
         <div className="stat"><span>Déjà versé</span><b>{fcfa(m.paid)}</b></div>
         <div className="stat"><span>Reste à recevoir</span><b>{fcfa(m.due)}</b></div>
@@ -190,7 +189,7 @@ export default function OrganizerEvents() {
   return (
     <>
       <h1 className="h1">Mes événements</h1>
-      <p className="muted">Création gratuite. Commission de {db.settings.ticketCommissionPct} % sur chaque billet.</p>
+      <p className="muted">Création gratuite.</p>
       {creating && <Assistant tip="org-e-new">Tu peux créer plusieurs types de billets (Standard, VIP…), chacun avec son prix, dès 500 FCFA, et sa quantité. Il en faut au moins un.</Assistant>}
       {!creating && !e && mine.length === 0 && <Assistant tip="org-e-first">Bienvenue ! Crée ton premier événement : lieu, date et au moins un type de billet. Il est publié tout de suite et tu peux vendre dans la foulée.</Assistant>}
       {!creating && e && <Assistant tip="org-e-detail">Partage le lien de ton événement pour vendre des billets. Le jour J, ouvre le scanner avec ton téléphone : chaque QR code ne peut entrer qu’une seule fois.</Assistant>}
