@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import Mascot from '../components/Mascot'
 import { usePageMeta } from '../lib/seo'
 import { useDb, useUser, ticketsOn, eventState, eventTypes, typeLeft, ticketsOpen, livePayments, buyTickets, payTickets, MAX_TICKETS_PER_ORDER, fcfa } from '../lib/store'
 import { Empty } from '../components/ui'
@@ -45,6 +46,7 @@ function PaySheet({ e, t, n, onClose }) {
       <section className="paysheet" role="dialog" aria-modal="true" aria-label={`Acheter ${t.name}`}>
         {done ? (
           <div className="tkdone">
+            <Mascot variant="max-thumb-top" mood="cheer" size={130} fade className="m-enter" />
             <div className="tkcheck" aria-hidden="true"><svg viewBox="0 0 52 52" width="64" height="64"><circle cx="26" cy="26" r="24" fill="none" stroke="currentColor" strokeWidth="3" /><path d="M15 27l8 8 15-17" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" /></svg></div>
             <h2>C’est payé !</h2>
             <p className="ok" role="status">{n} billet{n > 1 ? 's' : ''} « {t.name} » pour {e.title}. Ton QR code est prêt.</p>

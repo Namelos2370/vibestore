@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
 import { useDb, useUser, contestsOn, contestCandidates, contestState, votingOpen, registrationOpen, submitApplication, contestResults, rankingVisible, castVotes, payVotes, livePayments, fcfa, VOTE_PACKS } from '../lib/store'
 import { Empty } from '../components/ui'
-import Mascot from '../components/Mascot'
+import Mascot, { PageHead } from '../components/Mascot'
 import { Pic, stateLabel, fmtDate } from '../components/contest'
 
 /** Pluie de paillettes (CSS seulement) ; désactivée si l'appareil demande moins d'animations. */
@@ -187,8 +187,7 @@ export function ContestApply() {
     <>
       <Link to={`/concours/${c.id}`} className="muted small">← Voir le concours et le classement</Link>
       <Pic path={c.coverPath} name={c.title} className="cbanner" />
-      <span className="eyebrow">Inscription des candidats</span>
-      <h1 className="h1">{c.title}</h1>
+      <PageHead title={c.title} variant="girl-up-top" size={112} fade><span className="eyebrow">Inscription des candidats</span></PageHead>
       {c.description && <p className="pre muted">{c.description}</p>}
       {c.rules && <details className="panel"><summary>Règlement</summary><p className="pre">{c.rules}</p></details>}
       {registrationOpen(c)

@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { PageHead } from '../components/Mascot'
 import { usePageMeta } from '../lib/seo'
 import { useDb, ticketsOn, publicEvents } from '../lib/store'
 import { Empty } from '../components/ui'
@@ -11,7 +12,7 @@ export default function Tickets() {
   const list = publicEvents(db)
   return (
     <>
-      <h1 className="h1">Billets</h1>
+      <PageHead title="Billets" variant="max-present-top" size={118} fade />
       {list.length === 0 ? <Empty>Aucun événement en vente pour le moment.</Empty> : (
         <div className="cgrid">
           {list.map((e) => <EventCard key={e.id} e={e} db={db} />)}
