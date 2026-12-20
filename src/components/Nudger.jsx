@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { useUser } from '../lib/store'
+import { useUser, useDb, myArtist } from '../lib/store'
+import { BE_URL } from './BlueEnergy'
 import { useApp } from '../lib/AppContext'
 import { useAssistant } from '../lib/assistant'
 import Mascot from './Mascot'
@@ -34,6 +35,11 @@ const RULES = [
   { id: 'contest', who: 'girl', delay: 9000, every: 14, when: (c) => /^\/concours\/[^/]+$/.test(c.path), text: 'Tu peux voter sans créer de compte. Chaque vote compte pour ton candidat préféré, et le classement bouge en direct.' },
   { id: 'event', who: 'max', delay: 12000, every: 14, when: (c) => /^\/billets\/[^/]+$/.test(c.path), text: 'Choisis ton type de billet et paie par Mobile Money. Tu reçois un QR code à présenter à l’entrée.' },
   { id: 'signup', who: 'fox', delay: 45000, every: 7, when: (c) => !c.user && c.pages >= 3 && !c.path.startsWith('/compte'), text: 'Crée ton compte gratuit pour acheter de la musique et des billets, et garder tout au même endroit. Voter reste libre.', cta: ['Créer mon compte', '/compte'] },
+  { id: 'artist-new', who: 'max', delay: 6000, every: 7, when: (c) => c.isArtist && c.path === '/studio' && c.artistTitles === 0, text: 'Ton studio est prêt. Publie ton premier titre ou clip : tu fixes ton prix dès 500 FCFA et tu suis tes ventes ici.' },
+  { id: 'first-buy', who: 'fox', delay: 5000, every: 30, when: (c) => c.bought > 0 && c.path === '/bibliotheque', text: 'Tout ce que tu as acheté se retrouve ici, à écouter quand tu veux. Merci de soutenir les artistes !' },
+  { id: 'be-home', who: 'max', sponsor: true, delay: 60000, every: 10, when: (c) => c.path === '/', text: 'VibeStore est propulsé par Blue Energy, streetwear premium conçu au Cameroun. Elevate your standard.', cta: ['Découvrir Blue Energy', BE_URL, true] },
+  { id: 'be-events', who: 'girl', sponsor: true, delay: 30000, every: 14, when: (c) => c.path.startsWith('/billets') || c.path === '/concours', text: 'Une sortie en vue ? Passe en Blue Energy, la marque camerounaise partenaire de VibeStore.', cta: ['Voir la collection', BE_URL, true] },
+  { id: 'be-music', who: 'fox', sponsor: true, delay: 45000, every: 14, when: (c) => c.path === '/explorer' || c.path.startsWith('/sortie'), text: 'Le son, c’est le style aussi. Découvre Blue Energy, notre partenaire officiel.', cta: ['Découvrir', BE_URL, true] },
   { id: 'organizer', who: 'assist', delay: 40000, every: 21, when: (c) => !!c.user && c.path === '/' , text: 'Tu organises un concours ou un événement ? Crée-le gratuitement, partage le lien et reçois des paiements par Mobile Money.', cta: ['Commencer', '/organisateur'] },
 ]
 
@@ -49,6 +55,7 @@ export default function Nudger() {
   const { pathname } = useLocation()
   const user = useUser()
   const { cart } = useApp()
+  const db = useDb()
   const [assistant] = useAssistant()
   const [shown, setShown] = useState(null)
   const [on, setOn] = useState(nudgesOn)
@@ -67,7 +74,8 @@ export default function Nudger() {
     window.addEventListener('vibestore:nudges', f); window.addEventListener('online', u); window.addEventListener('offline', d)
     return () => { window.removeEventListener('vibestore:nudges', f); window.removeEventListener('online', u); window.removeEventListener('offline', d) }
   }, [])
-  ctx.current = { path: pathname, user, cart: cart.length, online: net, away: away.current, get pages() { return sget('vibestore.pages') } }
+  const art = myArtist(db, user)
+  ctx.current = { path: pathname, user, isArtist: !!art, artistTitles: art ? db.tracks.filter((t) => t.artistId === art.id).length : 0, bought: user ? db.purchases.filter((x) => x.userId === user.id).length : 0, cart: cart.length, online: net, away: away.current, get pages() { return sget('vibestore.pages') } }
 
   const show = useCallback((rule) => {
     const bar = document.querySelector('.tabbar'), pl = document.querySelector('.player')
@@ -115,10 +123,12 @@ export default function Nudger() {
     <aside className="nudge" style={{ bottom }} role="status" aria-live="polite" onMouseEnter={() => { hover.current = true }} onMouseLeave={() => { hover.current = false }}>
       <Mascot variant={ch.variant} mood="cheer" size={72} fade={ch.fade} className="m-enter" />
       <div className="nudgebody">
-        <b>{ch.name}</b>
+        <b>{ch.name}{shown.sponsor && <span className="nudgetag"> · Partenaire Blue Energy</span>}</b>
         <p>{text}</p>
         <div className="nudgebtns">
-          {shown.cta && <Link className="btn small buy" to={shown.cta[1]} onClick={() => setShown(null)}>{shown.cta[0]}</Link>}
+          {shown.cta && (shown.cta[2]
+            ? <a className="btn small buy" href={shown.cta[1]} target="_blank" rel="noopener noreferrer" onClick={() => setShown(null)}>{shown.cta[0]}</a>
+            : <Link className="btn small buy" to={shown.cta[1]} onClick={() => setShown(null)}>{shown.cta[0]}</Link>)}
           <button type="button" className="linkbtn" onClick={() => { setNudges(false); setShown(null) }}>Ne plus afficher</button>
         </div>
       </div>

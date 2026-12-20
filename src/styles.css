@@ -788,3 +788,5 @@ body.touring .cookies,body.touring .installbar,body.touring .install{display:non
 @keyframes nudgein{from{transform:translateY(24px) scale(.96);opacity:0}to{transform:none;opacity:1}}
 @media (min-width:721px){.nudge{left:20px;right:auto;margin:0}}
 @media (prefers-reduced-motion:reduce){.nudge{animation:none}}
+
+.nudgetag{font-weight:600;color:var(--muted)}
