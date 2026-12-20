@@ -49,7 +49,7 @@ function VotePanel({ c, cand, onClose }) {
       {done ? (
         <div className="votedone">
           <Confetti />
-          <div className="votefox"><Mascot variant="girl-cheer" mood="cheer" size={150} className="m-enter" /></div>
+          <div className="votefox"><Mascot variant="girl-cheer" mood="cheer" size={128} className="m-enter" /></div>
           <h2 className="vdtitle">Félicitations, merci d’avoir voté !</h2>
           <p className="ok" role="status">{n} vote{n > 1 ? 's' : ''} ajouté{n > 1 ? 's' : ''} pour {cand.name}.</p>
           <div className="vdbtns">
@@ -187,7 +187,7 @@ export function ContestApply() {
     <>
       <Link to={`/concours/${c.id}`} className="muted small">← Voir le concours et le classement</Link>
       <Pic path={c.coverPath} name={c.title} className="cbanner" />
-      <PageHead title={c.title} variant="girl-up-top" size={112} fade><span className="eyebrow">Inscription des candidats</span></PageHead>
+      <PageHead title={c.title} variant="girl-up-top" size={92} fade><span className="eyebrow">Inscription des candidats</span></PageHead>
       {c.description && <p className="pre muted">{c.description}</p>}
       {c.rules && <details className="panel"><summary>Règlement</summary><p className="pre">{c.rules}</p></details>}
       {registrationOpen(c)

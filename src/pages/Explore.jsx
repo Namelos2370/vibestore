@@ -57,7 +57,7 @@ export default function Explore() {
 
   return (
     <>
-      <PageHead title="Musique" variant="max-point" size={96} />
+      <PageHead title="Musique" variant="max-point" size={84} />
       <MediaSwitch />
       <label className="field">
         <span>Rechercher un titre, un album ou un artiste</span>

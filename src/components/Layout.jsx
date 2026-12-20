@@ -4,6 +4,7 @@ import { useApp } from '../lib/AppContext'
 import { autoPush, catalog, featuredFirst, owns, useDb, useUser, useUnread, signOut, openRequests, purchasesOn, contestsOn, ticketsOn, trialDaysLeft, mmss, PREVIEW_SECONDS, fcfa, artistLine, coverUrl } from '../lib/store'
 import { AddButton, Cover } from './ui'
 import InstallPrompt from './InstallPrompt'
+import Tour, { openTour } from './Tour'
 import { PoweredBy } from './BlueEnergy'
 import { Icon, Verified } from './Icon'
 import { openCookieSettings } from './CookieBanner'
@@ -246,12 +247,14 @@ export default function Layout() {
           <Link to="/conditions">Conditions</Link>
           <Link to="/confidentialite">Confidentialité</Link>
           <button type="button" className="linkbtn" onClick={openCookieSettings}>Cookies</button>
+          <button type="button" className="linkbtn" onClick={openTour}>Visite guidée</button>
         </span>
         <PoweredBy />
       </footer>
       <ClipViewer />
       <Player />
       <InstallPrompt />
+      <Tour />
       <nav className="tabbar" aria-label="Navigation mobile">
         {[
           ['/', 'Accueil', 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', true],

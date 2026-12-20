@@ -19,7 +19,7 @@ export default function Clips() {
   const fresh = [...list].sort((a, b) => (b.album.createdAt || 0) - (a.album.createdAt || 0))
   return (
     <>
-      <PageHead title="Clips" variant="max-point" size={96} />
+      <PageHead title="Clips" variant="max-point" size={84} />
       <MediaSwitch />
       <p className="muted">Les clips des artistes. Regarde gratuitement un extrait de 30 s, puis achète le clip pour le voir en entier et le télécharger.</p>
       <label className="field">

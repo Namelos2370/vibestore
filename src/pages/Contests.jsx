@@ -12,7 +12,7 @@ export default function Contests() {
   const list = publicContests(db)
   return (
     <>
-      <PageHead title="Concours" variant="girl-phone-top" size={112} fade />
+      <PageHead title="Concours" variant="girl-phone-top" size={94} fade />
       {list.length === 0 ? <Empty>Aucun concours en cours pour le moment.</Empty> : (
         <div className="cgrid">
           {list.map((c) => <ContestCard key={c.id} c={c} db={db} />)}

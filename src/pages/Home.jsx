@@ -29,7 +29,7 @@ export default function Home() {
           </div>
           <PoweredBy />
         </div>
-        <div className="herofox"><Mascot variant="full" mood="idle" size={window.innerWidth <= 720 ? 140 : 270} className="m-enter" alt="VibeFox, la mascotte de VibeStore" /></div>
+        <div className="herofox"><Mascot variant="full" mood="idle" size={window.innerWidth <= 720 ? 128 : 240} className="m-enter" alt="VibeFox, la mascotte de VibeStore" /></div>
       </section>
 
       <EntryTiles />

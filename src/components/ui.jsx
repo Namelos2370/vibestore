@@ -109,7 +109,7 @@ export function AlbumCard({ al }) {
 }
 
 export function Empty({ children }) {
-  return <div className="empty withfox"><Mascot variant="bot-pose" mood="peek" size={74} /><span>{children}</span></div>
+  return <div className="empty withfox"><Mascot variant="bot-pose" mood="peek" size={62} /><span>{children}</span></div>
 }
 
 export function youtubeId(u) {
