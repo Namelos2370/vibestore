@@ -10,6 +10,21 @@ import { Icon, Verified } from './Icon'
 import { openCookieSettings } from './CookieBanner'
 import { useTheme, THEMES } from '../lib/theme'
 import { SITE } from '../lib/site'
+import { useAssistant, ASSISTANTS } from '../lib/assistant'
+
+export function AssistantPick() {
+  const [cur, setCur] = useAssistant()
+  return (
+    <div className="apick" role="radiogroup" aria-label="Assistant des organisateurs">
+      {ASSISTANTS.map((a) => (
+        <button key={a.id} type="button" role="radio" aria-checked={cur.id === a.id} className={cur.id === a.id ? 'on' : ''} onClick={() => setCur(a.id)}>
+          <span className="avchip"><img src={`/mascot/${a.thumb === 'bust' ? 'fox-bust' : a.thumb}.webp`} alt="" width="52" height="52" loading="lazy" /></span>
+          <span>{a.name}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
 
 export function ThemeSwitch() {
   const [pref, setPref] = useTheme()
@@ -78,6 +93,13 @@ function Drawer({ open, onClose }) {
 
         <p className="dtitle">Apparence</p>
         <div className="dtheme"><ThemeSwitch /></div>
+
+        {user && (
+          <>
+            <p className="dtitle">Mon assistant (organisateur)</p>
+            <div className="dtheme"><AssistantPick /><p className="muted small">Il te donne des conseils dans tes concours et événements. VibeGirl par défaut.</p></div>
+          </>
+        )}
 
         <p className="dtitle">Aide et informations</p>
         <Row to="/confidentialite">Confidentialité</Row>
