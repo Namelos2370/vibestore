@@ -12,6 +12,15 @@ if (import.meta.env.PROD && location.protocol === 'http:' && !/^(localhost|127\.
   location.replace('https://' + location.host + location.pathname + location.search + location.hash)
 }
 
+// Après une mise à jour du site, un onglet resté ouvert peut chercher une page (fichier) qui n'existe plus : on recharge une fois pour récupérer la nouvelle version.
+window.addEventListener('vite:preloadError', (ev) => {
+  ev.preventDefault()
+  try {
+    const last = Number(sessionStorage.getItem('vibestore.reload') || 0)
+    if (Date.now() - last > 15000) { sessionStorage.setItem('vibestore.reload', String(Date.now())); location.reload() }
+  } catch { location.reload() }
+})
+
 createRoot(document.getElementById('root')).render(<App />)
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

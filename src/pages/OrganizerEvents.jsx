@@ -180,7 +180,7 @@ export default function OrganizerEvents() {
   if (!user) return (
     <>
       <h1 className="h1">Vends tes billets</h1>
-      <p>Concert, soirée, festival : crée gratuitement ton événement, fixe tes tarifs, partage le lien et contrôle les entrées au scanner. VibeStore garde une petite commission sur chaque billet vendu ; le reste est pour toi.</p>
+      <p>Concert, soirée, festival : crée gratuitement ton événement, fixe tes tarifs, partage le lien et contrôle les entrées au scanner.</p>
       <Link className="btn buy" to="/compte">Créer mon compte gratuit</Link>
     </>
   )

@@ -219,7 +219,7 @@ export default function Organizer() {
   if (!user) return (
     <>
       <h1 className="h1">Organise ton concours</h1>
-      <p>Miss, talents, élections, événements : crée gratuitement ton concours, partage le lien et reçois des votes payants. VibeStore garde une petite commission sur chaque vote ; le reste est pour toi.</p>
+      <p>Miss, talents, élections, événements : crée gratuitement ton concours, partage le lien et reçois des votes payants.</p>
       <Link className="btn buy" to="/compte">Créer mon compte gratuit</Link>
     </>
   )
