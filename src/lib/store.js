@@ -491,7 +491,7 @@ export function refresh() {
       next.clipCampaigns = (cc.data || []).map((r) => ({ id: r.id, label: r.label, amount: r.amount, note: r.note, at: ms(r.created_at) }))
       next.clipEarnings = (ce.data || []).map((r) => ({ id: r.id, campaignId: r.campaign_id, artistId: r.artist_id, trackId: r.track_id, title: r.title, views: r.views, viewsTotal: r.views_total, commissionPct: Number(r.commission_pct), gross: r.amount_gross, amount: r.amount_artist, at: ms(r.created_at) }))
       next.contests = (ct.data || []).map(mapContest)
-      next.candidates = (cd.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, name: r.name, bio: r.bio || '', photoPath: r.photo_path || '', position: r.position || 0 }))
+      next.candidates = (cd.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, name: r.name, bio: r.bio || '', photoPath: r.photo_path || '', position: r.position || 0, disqualified: !!r.disqualified }))
       next.contestVotes = (cv.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, candidateId: r.candidate_id, userId: r.user_id, qty: r.qty, amount: r.amount, commissionPct: Number(r.commission_pct), method: r.method, status: r.status, at: ms(r.created_at) }))
       next.contestPrivate = Object.fromEntries((cp.data || []).map((r) => [r.contest_id, { payoutMethod: r.payout_method, payoutNumber: r.payout_number, commissionPct: r.commission_pct == null ? null : Number(r.commission_pct) }]))
       next.contestPayouts = (cy.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, amount: r.amount, method: r.method, note: r.note, at: ms(r.created_at) }))
@@ -1386,7 +1386,18 @@ export const contestState = (c) => (c.status === 'closed' || c.phase === 'ended'
 export const votingOpen = (c) => c.status === 'live' && c.phase === 'voting'
 export const publicContests = (d) => (d.contests || []).filter((c) => c.status === 'live' || c.status === 'closed').sort((a, b) => (contestState(a) === 'closed') - (contestState(b) === 'closed') || (b.createdAt || 0) - (a.createdAt || 0))
 export const myContests = (d, user) => (user ? (d.contests || []).filter((c) => c.ownerId === user.id) : [])
-export const contestCandidates = (d, id) => (d.candidates || []).filter((x) => x.contestId === id)
+const byPos = (a, b) => (a.position || 0) - (b.position || 0)
+/** Candidats en lice (les disqualifiés n'apparaissent plus ni sur la page de vote ni au classement). */
+export const contestCandidates = (d, id) => (d.candidates || []).filter((x) => x.contestId === id && !x.disqualified).sort(byPos)
+/** Tous les candidats, disqualifiés compris (vue de l'organisateur). */
+export const contestCandidatesAll = (d, id) => (d.candidates || []).filter((x) => x.contestId === id).sort(byPos)
+/** Argent d'un candidat : votes payés, brut et part de l'organisateur après commission. */
+export function candidateMoney(d, candidateId) {
+  const v = (d.contestVotes || []).filter((x) => x.candidateId === candidateId && x.status === 'paid')
+  return { gross: v.reduce((t, x) => t + x.amount, 0), net: Math.round(v.reduce((t, x) => t + x.amount * (1 - x.commissionPct / 100), 0)) }
+}
+/** L'organisateur peut corriger la fiche d'un candidat tant que le concours n'est pas terminé. */
+export const candidateEditableInfo = (c) => (c.status === 'draft' || c.status === 'rejected') || (c.status === 'live' && c.phase !== 'ended')
 export const candidateVotes = (d, candidateId) => (REMOTE ? d.tally?.[candidateId] || 0 : (d.contestVotes || []).filter((v) => v.candidateId === candidateId && v.status === 'paid').reduce((t, v) => t + v.qty, 0))
 /** Classement visible ? (l'organisateur et l'équipe le voient toujours) */
 export const rankingVisible = (d, c, user) => !!c && (c.showRanking || contestState(c) === 'closed' || contestState(c) === 'results' || (user && (user.role === 'admin' || user.id === c.ownerId)))
@@ -1474,20 +1485,25 @@ export async function deleteContest(user, id) {
 export const candidatesEditable = (d, c) => c.status === 'draft' || c.status === 'rejected' || (c.status === 'live' && c.phase === 'registration')
 export async function saveCandidate(user, contestId, f) {
   const c = ownContest(user, contestId)
-  if (user.role !== 'admin' && !candidatesEditable(db, c)) throw new Error('Les inscriptions sont terminées : la liste des candidats ne peut plus changer.')
+  const editOnly = !!f.id && !candidatesEditable(db, c) && candidateEditableInfo(c)
+  if (user.role !== 'admin' && !candidatesEditable(db, c) && !editOnly) throw new Error('Les inscriptions sont terminées : la liste des candidats ne peut plus changer.')
   const name = (f.name || '').trim()
   if (name.length < 2) throw new Error('Donne le nom du candidat.')
   const id = f.id || (REMOTE ? crypto.randomUUID() : uid('cd-'))
   const row = { id, contest_id: contestId, name, bio: (f.bio || '').trim() }
   if (f.photo) row.photo_path = await uploadContestImage(f.photo, id)
+  if (REMOTE && editOnly) {
+    must(await supabase.rpc('organizer_edit_candidate', { p_id: id, p_name: name, p_bio: row.bio, p_photo: row.photo_path || null }))
+    return refresh()
+  }
   if (REMOTE) {
     if (f.id) { const { id: _i, contest_id: _c, ...rest } = row; must(await supabase.from('contest_candidates').update(rest).eq('id', id).select()) }
-    else must(await supabase.from('contest_candidates').insert({ ...row, position: contestCandidates(db, contestId).length }).select())
+    else must(await supabase.from('contest_candidates').insert({ ...row, position: contestCandidatesAll(db, contestId).length }).select())
     return refresh()
   }
   const ex = db.candidates.find((x) => x.id === id)
   if (ex) Object.assign(ex, { name, bio: row.bio }, row.photo_path ? { photoPath: row.photo_path } : {})
-  else db.candidates.push({ id, contestId, name, bio: row.bio, photoPath: row.photo_path || '', position: contestCandidates(db, contestId).length })
+  else db.candidates.push({ id, contestId, name, bio: row.bio, photoPath: row.photo_path || '', position: contestCandidatesAll(db, contestId).length })
   save()
 }
 export async function deleteCandidate(user, id) {
@@ -1496,6 +1512,29 @@ export async function deleteCandidate(user, id) {
   if (user.role !== 'admin' && !candidatesEditable(db, c)) throw new Error('Les inscriptions sont terminées : la liste des candidats ne peut plus changer.')
   if (REMOTE) { must(await supabase.from('contest_candidates').delete().eq('id', id).select()); return refresh() }
   db.candidates = db.candidates.filter((x) => x.id !== id); db.contestVotes = db.contestVotes.filter((x) => x.candidateId !== id); save()
+}
+/** Disqualifier (ou réintégrer) un candidat : il disparaît de la page de vote et du classement, les votes déjà payés restent comptés dans les recettes. */
+export async function setCandidateDisqualified(user, id, value) {
+  const cd = db.candidates.find((x) => x.id === id); if (!cd) return
+  const c = ownContest(user, cd.contestId)
+  if (c.status !== 'live' || c.phase === 'ended') throw new Error('Le concours est terminé : on ne peut plus disqualifier.')
+  if (REMOTE) { must(await supabase.rpc('set_candidate_disqualified', { p_id: id, p_value: !!value })); return refresh() }
+  cd.disqualified = !!value; save()
+}
+/** Monter (-1) ou descendre (+1) un candidat : possible tant que les inscriptions sont ouvertes (les numéros se figent avec les votes). */
+export async function moveCandidate(user, id, dir) {
+  const cd = db.candidates.find((x) => x.id === id); if (!cd) return
+  const c = ownContest(user, cd.contestId)
+  if (user.role !== 'admin' && !candidatesEditable(db, c)) throw new Error('Les numéros sont figés une fois les votes ouverts.')
+  const list = contestCandidatesAll(db, cd.contestId)
+  const i = list.findIndex((x) => x.id === id), j = i + dir
+  if (j < 0 || j >= list.length) return
+  list.splice(j, 0, list.splice(i, 1)[0])
+  if (REMOTE) {
+    for (let k = 0; k < list.length; k++) if (list[k].position !== k) must(await supabase.from('contest_candidates').update({ position: k }).eq('id', list[k].id).select())
+    return refresh()
+  }
+  list.forEach((x, k) => { x.position = k }); save()
 }
 /* Équipe VibeStore */
 export async function approveContest(admin, id) { requireAdmin(admin); return setContestStatus(id, 'live', { reject_reason: '' }) }
@@ -1530,6 +1569,7 @@ function voteChecks(user, candidateId, qty) {
   const cd = db.candidates.find((x) => x.id === candidateId)
   const c = cd && db.contests.find((x) => x.id === cd.contestId)
   if (!c) throw new Error('Candidat introuvable.')
+  if (cd.disqualified) throw new Error('Ce candidat a été disqualifié : on ne peut plus voter pour lui.')
   if (!contestsOn(db)) throw new Error('Les concours ne sont pas ouverts pour le moment.')
   if (c.status !== 'live') throw new Error('Ce concours n’est pas ouvert aux votes.')
   if (c.phase !== 'voting') throw new Error('Les votes ne sont pas ouverts pour ce concours.')
@@ -1629,7 +1669,7 @@ export async function reviewApplication(user, id, accept) {
   if (accept && !candidatesEditable(db, c) && user.role !== 'admin') throw new Error('Les inscriptions sont terminées : on ne peut plus ajouter de candidat.')
   if (REMOTE) { must(await supabase.rpc('review_application', { p_app: id, p_accept: !!accept })); return refresh() }
   a.status = accept ? 'accepted' : 'rejected'
-  if (accept) db.candidates.push({ id: uid('cd-'), contestId: a.contestId, name: a.name, bio: a.bio, photoPath: a.photoPath, position: contestCandidates(db, a.contestId).length })
+  if (accept) db.candidates.push({ id: uid('cd-'), contestId: a.contestId, name: a.name, bio: a.bio, photoPath: a.photoPath, position: contestCandidatesAll(db, a.contestId).length })
   save()
 }
 

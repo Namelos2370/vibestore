@@ -1867,3 +1867,47 @@ create policy "notifications: lecture publique" on public.notifications for sele
 alter table public.settings alter column vote_commission_pct set default 10;
 alter table public.settings alter column ticket_commission_pct set default 10;
 update public.settings set vote_commission_pct = 10, ticket_commission_pct = 10 where id = 1;
+
+-- v1.23 : gestion des candidats par l'organisateur (disqualification, correction de fiche pendant les votes, numéros).
+alter table public.contest_candidates add column if not exists disqualified boolean not null default false;
+
+create or replace function public.organizer_edit_candidate(p_id uuid, p_name text, p_bio text, p_photo text default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare k public.contest_candidates; c public.contests;
+begin
+  select * into k from public.contest_candidates where id = p_id;
+  if not found then raise exception 'Candidat introuvable.'; end if;
+  select * into c from public.contests where id = k.contest_id;
+  if not (public.contest_owner(k.contest_id) or public.is_admin()) then raise exception 'Ce concours n''est pas à toi.'; end if;
+  if c.phase = 'ended' then raise exception 'Le concours est terminé.'; end if;
+  if length(trim(coalesce(p_name, ''))) < 2 then raise exception 'Donne le nom du candidat.'; end if;
+  update public.contest_candidates
+     set name = trim(p_name), bio = trim(coalesce(p_bio, '')), photo_path = coalesce(p_photo, photo_path)
+   where id = p_id;
+end $$;
+grant execute on function public.organizer_edit_candidate(uuid, text, text, text) to authenticated;
+
+create or replace function public.set_candidate_disqualified(p_id uuid, p_value boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare k public.contest_candidates; c public.contests;
+begin
+  select * into k from public.contest_candidates where id = p_id;
+  if not found then raise exception 'Candidat introuvable.'; end if;
+  select * into c from public.contests where id = k.contest_id;
+  if not (public.contest_owner(k.contest_id) or public.is_admin()) then raise exception 'Ce concours n''est pas à toi.'; end if;
+  if c.status <> 'live' or c.phase = 'ended' then raise exception 'Le concours est terminé : on ne peut plus disqualifier.'; end if;
+  update public.contest_candidates set disqualified = coalesce(p_value, false) where id = p_id;
+end $$;
+grant execute on function public.set_candidate_disqualified(uuid, boolean) to authenticated;
+
+-- Plus aucun vote (même en cours de paiement) pour un candidat disqualifié.
+create or replace function public._no_vote_disqualified() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from public.contest_candidates where id = new.candidate_id and disqualified) then
+    raise exception 'Ce candidat a été disqualifié : on ne peut plus voter pour lui.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists no_vote_disqualified on public.contest_votes;
+create trigger no_vote_disqualified before insert on public.contest_votes for each row execute function public._no_vote_disqualified();

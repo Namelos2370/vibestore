@@ -2,7 +2,7 @@ import Assistant from '../components/Assistant'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
-import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, reviewApplication, contestResults, contestMoney, createContest, updateContest, setContestPhase, deleteContest, saveCandidate, deleteCandidate, fcfa, MIN_VOTE_PRICE, CONTEST_PHASES, candidateVotes } from '../lib/store'
+import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, reviewApplication, contestResults, contestMoney, createContest, updateContest, setContestPhase, deleteContest, saveCandidate, deleteCandidate, fcfa, MIN_VOTE_PRICE, CONTEST_PHASES, candidateVotes, contestCandidatesAll, candidateMoney, candidateEditableInfo, setCandidateDisqualified, moveCandidate } from '../lib/store'
 import { Empty } from '../components/ui'
 import { Pic, stateLabel } from '../components/contest'
 
@@ -10,39 +10,66 @@ import { Pic, stateLabel } from '../components/contest'
 function Candidates({ c, locked }) {
   const db = useDb()
   const user = useUser()
-  const list = contestCandidates(db, c.id)
+  const list = contestCandidatesAll(db, c.id)
+  const inLice = list.filter((x) => !x.disqualified).length
+  const canEditInfo = candidateEditableInfo(c)
   const [f, setF] = useState({ id: '', name: '', bio: '', photo: null })
   const [err, setErr] = useState('')
+  const [copied, setCopied] = useState('')
+  const showMoney = c.phase !== 'registration'
+  const run = (fn) => async () => { setErr(''); try { await fn() } catch (x) { setErr(x.message) } }
   async function add(e) {
     e.preventDefault(); setErr('')
     try { await saveCandidate(user, c.id, f); setF({ id: '', name: '', bio: '', photo: null }); e.target.reset() } catch (x) { setErr(x.message) }
   }
+  const link = (x) => `${location.origin}/concours/${c.id}/candidat/${x.id}`
+  const copy = async (x) => { try { await navigator.clipboard.writeText(link(x)); setCopied(x.id); setTimeout(() => setCopied(''), 2000) } catch { /* copie refusée */ } }
+  const wa = (x) => `https://wa.me/?text=${encodeURIComponent(`Vote pour ${x.name} au concours « ${c.title} » sur VibeStore : ${link(x)}`)}`
+  const editing = !!f.id
   return (
     <section className="panel">
-      <h2>Candidats ({list.length})</h2>
+      <h2>Candidats ({inLice}{list.length !== inLice ? ` en lice sur ${list.length}` : ''})</h2>
+      {err && <p className="err" role="alert">{err}</p>}
       {list.length ? (
-        <ul className="clist">{list.map((x) => (
-          <li key={x.id} className="citem">
-            <Pic path={x.photoPath} name={x.name} />
-            <div className="cinfo"><b>{x.name}</b>{x.bio && <span className="muted small">{x.bio}</span>}{c.phase !== 'registration' && <span className="small">{candidateVotes(db, x.id)} vote{candidateVotes(db, x.id) > 1 ? 's' : ''}</span>}</div>
-            {!locked && <>
-              <button className="btn small ghost" type="button" onClick={() => setF({ id: x.id, name: x.name, bio: x.bio, photo: null })}>Modifier</button>
-              <button className="btn small ghost danger" type="button" onClick={() => window.confirm(`Retirer ${x.name} ?`) && deleteCandidate(user, x.id).catch((e) => window.alert(e.message))}>Retirer</button>
-            </>}
-          </li>
-        ))}</ul>
+        <ul className="clist">{list.map((x, i) => {
+          const mon = candidateMoney(db, x.id)
+          return (
+            <li key={x.id} className={'citem cmanage' + (x.disqualified ? ' off' : '')}>
+              <span className="cnum" aria-label={`Numéro ${i + 1}`}>N° {i + 1}</span>
+              <Pic path={x.photoPath} name={x.name} />
+              <div className="cinfo">
+                <b>{x.name}{x.disqualified && <span className="cstate"> Disqualifié</span>}</b>
+                {x.bio && <span className="muted small">{x.bio}</span>}
+                {showMoney && <span className="small">{candidateVotes(db, x.id)} vote{candidateVotes(db, x.id) > 1 ? 's' : ''} · {fcfa(mon.gross)} récoltés · {fcfa(mon.net)} pour toi</span>}
+              </div>
+              <div className="cacts">
+                {!locked && i > 0 && <button className="btn small ghost" type="button" aria-label={`Monter ${x.name}`} onClick={run(() => moveCandidate(user, x.id, -1))}>Monter</button>}
+                {!locked && i < list.length - 1 && <button className="btn small ghost" type="button" aria-label={`Descendre ${x.name}`} onClick={run(() => moveCandidate(user, x.id, 1))}>Descendre</button>}
+                {canEditInfo && <button className="btn small ghost" type="button" onClick={() => { setF({ id: x.id, name: x.name, bio: x.bio, photo: null }); document.getElementById('cname')?.scrollIntoView({ block: 'center' }) }}>Modifier</button>}
+                {!locked && <button className="btn small ghost danger" type="button" onClick={() => window.confirm(`Retirer ${x.name} ?`) && run(() => deleteCandidate(user, x.id))()}>Retirer</button>}
+                {locked && canEditInfo && c.phase !== 'ended' && (x.disqualified
+                  ? <button className="btn small ghost" type="button" onClick={run(() => setCandidateDisqualified(user, x.id, false))}>Réintégrer</button>
+                  : <button className="btn small ghost danger" type="button" onClick={() => window.confirm(`Disqualifier ${x.name} ? Il disparaît de la page de vote et du classement. Les votes déjà payés ne sont pas remboursés.`) && run(() => setCandidateDisqualified(user, x.id, true))()}>Disqualifier</button>)}
+                {c.status === 'live' && !x.disqualified && <>
+                  <button className="btn small ghost" type="button" onClick={() => copy(x)}>{copied === x.id ? 'Lien copié' : 'Copier le lien'}</button>
+                  <a className="btn small buy" href={wa(x)} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                </>}
+              </div>
+            </li>
+          )
+        })}</ul>
       ) : <Empty>Aucun candidat. Ajoute au moins 2 candidats.</Empty>}
-      {locked ? <p className="muted small">Les inscriptions sont terminées : la liste des candidats ne peut plus changer. Écris à l’équipe VibeStore en cas d’erreur.</p> : (
+      {locked && !editing && <p className="muted small">Les inscriptions sont terminées : la liste et les numéros sont figés. Tu peux encore corriger la fiche d’un candidat ou le disqualifier en cas de triche.</p>}
+      {(!locked || editing) && (
         <form onSubmit={add}>
-          <h3>{f.id ? 'Modifier le candidat' : 'Ajouter un candidat'}</h3>
+          <h3>{editing ? 'Modifier le candidat' : 'Ajouter un candidat'}</h3>
           <div className="row wrap">
             <label className="field grow"><span>Nom</span><input id="cname" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
             <label className="field grow2"><span>Courte présentation (facultatif)</span><input id="cbio" value={f.bio} onChange={(e) => setF({ ...f, bio: e.target.value })} /></label>
           </div>
           <label className="field"><span>Photo (facultatif)</span><input id="cphoto" type="file" accept="image/*" onChange={(e) => setF({ ...f, photo: e.target.files?.[0] || null })} /></label>
-          {err && <p className="err" role="alert">{err}</p>}
-          <button className="btn buy small" type="submit">{f.id ? 'Enregistrer' : 'Ajouter'}</button>
-          {f.id && <button className="btn ghost small" type="button" onClick={() => setF({ id: '', name: '', bio: '', photo: null })}>Annuler</button>}
+          <button className="btn buy small" type="submit">{editing ? 'Enregistrer' : 'Ajouter'}</button>
+          {editing && <button className="btn ghost small" type="button" onClick={() => setF({ id: '', name: '', bio: '', photo: null })}>Annuler</button>}
         </form>
       )}
     </section>
@@ -224,7 +251,7 @@ function Detail({ c }) {
 
 const PHASE_TIPS = {
   registration: 'Phase Inscriptions : partage le lien d’inscription (WhatsApp ou copier) pour que les candidats s’inscrivent, accepte les bons profils, puis passe aux votes. Il te faut au moins 2 candidats.',
-  voting: 'Les votes sont ouverts. Les inscriptions et l’ajout de candidats sont verrouillés. Partage la page du concours autour de toi pour récolter un maximum de votes, puis passe aux résultats quand tu veux.',
+  voting: 'Les votes sont ouverts. Les inscriptions et l’ajout de candidats sont verrouillés ; tu peux encore corriger une fiche ou disqualifier un candidat qui triche. Partage la page du concours autour de toi pour récolter un maximum de votes, puis passe aux résultats quand tu veux.',
   results: 'Les résultats sont visibles par tout le monde. Quand tu es prêt, passe à la dernière étape pour terminer le concours.',
   ended: 'Concours terminé. Tes gains sont dans ton portefeuille : tu peux demander un retrait dès 500 FCFA, traité sous 24 à 48 h.',
 }
