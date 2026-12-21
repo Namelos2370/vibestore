@@ -2,7 +2,7 @@ import Assistant from '../components/Assistant'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
-import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, reviewApplication, contestResults, contestMoney, createContest, updateContest, setContestPhase, deleteContest, saveCandidate, deleteCandidate, fcfa, MIN_VOTE_PRICE, CONTEST_PHASES } from '../lib/store'
+import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, reviewApplication, contestResults, contestMoney, createContest, updateContest, setContestPhase, deleteContest, saveCandidate, deleteCandidate, fcfa, MIN_VOTE_PRICE, CONTEST_PHASES, candidateVotes } from '../lib/store'
 import { Empty } from '../components/ui'
 import { Pic, stateLabel } from '../components/contest'
 
@@ -24,7 +24,7 @@ function Candidates({ c, locked }) {
         <ul className="clist">{list.map((x) => (
           <li key={x.id} className="citem">
             <Pic path={x.photoPath} name={x.name} />
-            <div className="cinfo"><b>{x.name}</b>{x.bio && <span className="muted small">{x.bio}</span>}</div>
+            <div className="cinfo"><b>{x.name}</b>{x.bio && <span className="muted small">{x.bio}</span>}{c.phase !== 'registration' && <span className="small">{candidateVotes(db, x.id)} vote{candidateVotes(db, x.id) > 1 ? 's' : ''}</span>}</div>
             {!locked && <>
               <button className="btn small ghost" type="button" onClick={() => setF({ id: x.id, name: x.name, bio: x.bio, photo: null })}>Modifier</button>
               <button className="btn small ghost danger" type="button" onClick={() => window.confirm(`Retirer ${x.name} ?`) && deleteCandidate(user, x.id).catch((e) => window.alert(e.message))}>Retirer</button>
@@ -55,6 +55,7 @@ function Registrations({ c }) {
   const user = useUser()
   const apps = contestApplications(db, c.id)
   const pending = apps.filter((a) => a.status === 'pending')
+  const rejected = apps.filter((a) => a.status === 'rejected')
   const [err, setErr] = useState('')
   const [copied, setCopied] = useState(false)
   const run = (fn) => async () => { setErr(''); try { await fn() } catch (x) { setErr(x.message) } }
@@ -86,6 +87,18 @@ function Registrations({ c }) {
         ))}</ul>
       ))}
       {apps.length - pending.length > 0 && <p className="muted small">{apps.filter((a) => a.status === 'accepted').length} acceptée(s), {apps.filter((a) => a.status === 'rejected').length} refusée(s).</p>}
+      {open && rejected.length > 0 && (
+        <details>
+          <summary className="small">Candidatures refusées ({rejected.length}) : revenir sur ma décision</summary>
+          <ul className="clist">{rejected.map((a) => (
+            <li key={a.id} className="citem">
+              <Pic path={a.photoPath} name={a.name} />
+              <div className="cinfo"><b>{a.name}</b>{a.bio && <span className="muted small">{a.bio}</span>}<a className="small" href={`https://wa.me/237${a.phone}`} target="_blank" rel="noopener noreferrer">Contacter : {a.phone}</a></div>
+              <button className="btn ghost small" type="button" onClick={run(() => reviewApplication(user, a.id, true))}>Accepter finalement</button>
+            </li>
+          ))}</ul>
+        </details>
+      )}
     </section>
   )
 }
@@ -156,8 +169,16 @@ function Phases({ c }) {
   const [busy, setBusy] = useState(false)
   const idx = CONTEST_PHASES.findIndex(([k]) => k === c.phase)
   const next = NEXT[c.phase]
+  const db = useDb()
   async function go() {
-    if (!window.confirm(next[2])) return
+    let msg = next[2]
+    if (c.phase === 'registration') {
+      const waiting = contestApplications(db, c.id).filter((a) => a.status === 'pending').length
+      const n = contestCandidates(db, c.id).length
+      if (n < 2) msg = `Attention : tu n’as que ${n} candidat${n > 1 ? 's' : ''}. Il en faut au moins 2 pour un vrai vote.\n\n` + msg
+      if (waiting > 0) msg = `Attention : ${waiting} candidature${waiting > 1 ? 's' : ''} en attente ne ser${waiting > 1 ? 'ont' : 'a'} jamais traitée${waiting > 1 ? 's' : ''} une fois les inscriptions fermées.\n\n` + msg
+    }
+    if (!window.confirm(msg)) return
     setErr(''); setBusy(true)
     try { await setContestPhase(user, c.id, next[0]) } catch (x) { setErr(x.message) } finally { setBusy(false) }
   }

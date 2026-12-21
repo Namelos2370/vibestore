@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { useUser, useDb, myArtist } from '../lib/store'
+import { useUser, useDb, myArtist, myContests, contestApplications } from '../lib/store'
 import { BE_URL } from './BlueEnergy'
 import { useApp } from '../lib/AppContext'
 import { useAssistant } from '../lib/assistant'
@@ -42,6 +42,7 @@ const RULES = [
   { id: 'be-home', who: 'max', sponsor: true, delay: 60000, every: 10, when: (c) => c.path === '/', text: 'VibeStore est propulsé par Blue Energy, streetwear premium conçu au Cameroun. Elevate your standard.', cta: ['Découvrir Blue Energy', BE_URL, true] },
   { id: 'be-events', who: 'girl', sponsor: true, delay: 30000, every: 14, when: (c) => c.path.startsWith('/billets') || c.path === '/concours', text: 'Une sortie en vue ? Passe en Blue Energy, la marque camerounaise partenaire de VibeStore.', cta: ['Voir la collection', BE_URL, true] },
   { id: 'be-music', who: 'fox', sponsor: true, delay: 45000, every: 14, when: (c) => c.path === '/explorer' || c.path.startsWith('/sortie'), text: 'Le son, c’est le style aussi. Découvre Blue Energy, notre partenaire officiel.', cta: ['Découvrir', BE_URL, true] },
+  { id: 'cand-pending', who: 'assist', delay: 8000, every: 0.25, when: (c) => c.pendingApps > 0 && !c.path.startsWith('/organisateur'), text: (c) => `${c.pendingApps} candidature${c.pendingApps > 1 ? 's' : ''} en attente pour ton concours. Accepte les bons profils pour qu’ils apparaissent sur la page de vote.`, cta: ['Traiter les candidatures', '/organisateur'] },
   { id: 'organizer', who: 'assist', delay: 40000, every: 21, when: (c) => !!c.user && c.path === '/' , text: 'Tu organises un concours ou un événement ? Crée-le gratuitement, partage le lien et reçois des paiements par Mobile Money.', cta: ['Commencer', '/organisateur'] },
 ]
 
@@ -77,7 +78,7 @@ export default function Nudger() {
     return () => { window.removeEventListener('vibestore:nudges', f); window.removeEventListener('online', u); window.removeEventListener('offline', d) }
   }, [])
   const art = myArtist(db, user)
-  ctx.current = { path: pathname, user, isArtist: !!art, artistTitles: art ? db.tracks.filter((t) => t.artistId === art.id).length : 0, bought: user ? db.purchases.filter((x) => x.userId === user.id).length : 0, cart: cart.length, online: net, away: away.current, get pages() { return sget('vibestore.pages') } }
+  ctx.current = { path: pathname, user, pendingApps: user ? myContests(db, user).filter((x) => x.status === 'live' && x.phase === 'registration').reduce((n, x) => n + contestApplications(db, x.id).filter((a) => a.status === 'pending').length, 0) : 0, isArtist: !!art, artistTitles: art ? db.tracks.filter((t) => t.artistId === art.id).length : 0, bought: user ? db.purchases.filter((x) => x.userId === user.id).length : 0, cart: cart.length, online: net, away: away.current, get pages() { return sget('vibestore.pages') } }
 
   const show = useCallback((rule) => {
     const bar = document.querySelector('.tabbar'), pl = document.querySelector('.player')
