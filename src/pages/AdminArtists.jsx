@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import {
   useDb, fcfa, likeCount, currentCommission, artistBalance, artistCommission, PAYOUT_METHODS, REQUEST_KINDS, PLATFORMS, DISTRIBUTION, photoUrl, isClip,
   updateArtistProfile, removeArtistPhoto, updateArtistPrivate, saveArtistNotes, addPayout, deletePayout, recordClipRevenue, deleteClipRevenue, boostClip, endBoost, BOOST_TRIAL_DAYS, resolveRequest,
-  updateInviteEmail, cancelInvite, inviteMessage, changeArtistEmail,
+  updateInviteEmail, cancelInvite, inviteMessage, changeArtistEmail, resetArtistPassword,
 } from '../lib/store'
 import { Bars } from './AdminOverview'
 import { Empty } from '../components/ui'
@@ -42,6 +42,7 @@ export function ArtistSheet({ admin, artist: a, onClose }) {
   const [po, setPo] = useState({ amount: '', method: priv.payoutMethod || 'momo', reference: '', note: '' })
   const [email, setEmail] = useState(db.invites[a.id] || db.members?.find((m) => m.id === a.userId)?.email || db.users.find((u) => u.id === a.userId)?.email || '')
   const [msg, setMsg] = useState('')
+  const [newPwd, setNewPwd] = useState(null)
   const [err, setErr] = useState('')
   const [tab, setTab] = useState('apercu')
   const bal = artistBalance(db, a.id)
@@ -200,6 +201,16 @@ export function ArtistSheet({ admin, artist: a, onClose }) {
             <label className="field grow2"><span>Email de connexion</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
             <button className="btn small ghost" type="button" onClick={() => window.confirm(`Changer l’email de connexion de ${a.name} en ${email} ? Il devra l’utiliser pour se connecter (son mot de passe reste le même).`) && run('Email modifié. Préviens l’artiste.', () => changeArtistEmail(admin, a.id, email))()}>Changer l’email</button>
           </div>
+          <h3>Mot de passe oublié</h3>
+          <p className="muted small">Génère un nouveau mot de passe provisoire pour {a.name}. L’ancien cesse de fonctionner tout de suite. Envoie-le lui par WhatsApp, il pourra le changer ensuite dans Compte, Sécurité.</p>
+          <button className="btn small ghost" type="button" onClick={() => window.confirm(`Réinitialiser le mot de passe de ${a.name} ? L’ancien ne marchera plus.`) && run('Nouveau mot de passe créé : envoie-le à l’artiste.', async () => { setNewPwd(await resetArtistPassword(admin, a.id)) })()}>Réinitialiser le mot de passe</button>
+          {newPwd && (
+            <div className="ok" role="status">
+              <p><b>Email :</b> {newPwd.email || email}<br /><b>Nouveau mot de passe :</b> <code>{newPwd.password}</code></p>
+              <p className="muted small">Ce mot de passe ne sera plus affiché une fois cette fenêtre fermée. Copie-le maintenant.</p>
+              <button className="btn small ghost" type="button" onClick={run('Message copié : colle-le dans WhatsApp.', async () => { await navigator.clipboard.writeText(`Bonjour ${a.name}, voici tes nouveaux accès VibeStore.\nSite : https://www.vibestore-distr.store/compte\nEmail : ${newPwd.email || email}\nMot de passe : ${newPwd.password}\nChange-le dès ta connexion.`) })}>Copier le message</button>
+            </div>
+          )}
         </>
       )}
 

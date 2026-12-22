@@ -1286,6 +1286,24 @@ export async function setMemberBlocked(admin, id, blocked, reason = '') {
 }
 
 /** Changer l'email d'un artiste : invitation (avant inscription) ou compte actif (via le serveur). */
+/** Nouveau mot de passe provisoire pour un artiste (les comptes artistes n'ont pas de boîte mail réelle). */
+export async function resetArtistPassword(admin, artistId) {
+  requireAdmin(admin)
+  const a = db.artists.find((x) => x.id === artistId)
+  if (!a) throw new Error('Artiste introuvable.')
+  if (!REMOTE) {
+    const alpha = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'
+    const u = db.users.find((x) => x.id === a.userId)
+    return { email: u?.email || '', password: Array.from({ length: 10 }, () => alpha[Math.floor(Math.random() * alpha.length)]).join('') }
+  }
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) throw new Error('Connecte-toi.')
+  let r
+  try { r = await fetch('/api/reset-artist-password', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ artistId }) }) } catch { throw new Error('Connexion impossible. Vérifie ton réseau.') }
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(j.error || 'Réinitialisation impossible.')
+  return { email: j.email, password: j.password }
+}
 export async function changeArtistEmail(admin, artistId, email) {
   requireAdmin(admin)
   const e = (email || '').trim().toLowerCase()

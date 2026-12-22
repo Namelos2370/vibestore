@@ -1961,3 +1961,71 @@ begin
   update public.contest_candidates set photos = coalesce(p_photos, '{}') where id = p_id;
 end $$;
 grant execute on function public.organizer_set_candidate_photos(uuid, text[]) to authenticated;
+-- ============================================================
+-- v1.25 : notifications push AUTOMATIQUES (concours publié, votes ouverts, résultats, événement publié)
+-- ============================================================
+create extension if not exists pg_net with schema extensions;
+
+alter table public.notifications add column if not exists auto boolean not null default false;
+
+-- Réglages privés du serveur (le secret du push automatique). Personne ne peut les lire depuis l'application.
+create table if not exists public.private_config (key text primary key, value text not null);
+alter table public.private_config enable row level security;
+
+-- Quand une annonce automatique est créée, la base prévient l'API du site, qui l'envoie aux appareils abonnés.
+create or replace function public._push_hook() returns trigger
+language plpgsql security definer set search_path = public, extensions as $$
+declare sec text; base text;
+begin
+  if not new.auto then return new; end if;
+  select value into sec from public.private_config where key = 'push_hook_secret';
+  select coalesce(value, 'https://www.vibestore-distr.store') into base from public.private_config where key = 'site_url';
+  if sec is null then return new; end if;
+  begin
+    perform net.http_post(
+      url := coalesce(base, 'https://www.vibestore-distr.store') || '/api/notify-hook',
+      body := jsonb_build_object('title', new.title, 'body', new.body, 'url', new.url),
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-hook-secret', sec)
+    );
+  exception when others then null;  -- un envoi raté ne doit jamais bloquer la publication
+  end;
+  return new;
+end $$;
+drop trigger if exists notifications_push_hook on public.notifications;
+create trigger notifications_push_hook after insert on public.notifications for each row execute function public._push_hook();
+
+-- Concours : publié, votes ouverts, résultats.
+create or replace function public._auto_notify_contest() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.status = 'live' and (tg_op = 'INSERT' or old.status is distinct from 'live') then
+    insert into public.notifications (title, body, url, auto) values ('Nouveau concours : ' || new.title, 'Inscris-toi ou viens voter', '/concours/' || new.id, true);
+  elsif tg_op = 'UPDATE' and new.phase is distinct from old.phase then
+    if new.phase = 'voting' then
+      insert into public.notifications (title, body, url, auto) values ('Les votes sont ouverts : ' || new.title, 'Choisis ton candidat préféré', '/concours/' || new.id, true);
+    elsif new.phase = 'results' then
+      insert into public.notifications (title, body, url, auto) values ('Résultats : ' || new.title, 'Découvre le classement final', '/concours/' || new.id, true);
+    end if;
+  end if;
+  return new;
+end $$;
+drop trigger if exists contests_auto_notify on public.contests;
+create trigger contests_auto_notify after insert or update of status, phase on public.contests for each row execute function public._auto_notify_contest();
+
+-- Événements : publié.
+create or replace function public._auto_notify_event() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.status = 'live' and (tg_op = 'INSERT' or old.status is distinct from 'live') then
+    insert into public.notifications (title, body, url, auto) values ('Nouvel événement : ' || new.title, coalesce(nullif(new.city, ''), 'Billets en vente'), '/billets/' || new.id, true);
+  end if;
+  return new;
+end $$;
+drop trigger if exists events_auto_notify on public.events;
+create trigger events_auto_notify after insert or update of status on public.events for each row execute function public._auto_notify_event();
+
+-- ============================================================
+-- À FAIRE UNE SEULE FOIS (remplace TON_SECRET par le secret que tu as choisi, puis lance seulement ces 2 lignes) :
+-- insert into public.private_config (key, value) values ('push_hook_secret', 'TON_SECRET') on conflict (key) do update set value = excluded.value;
+-- insert into public.private_config (key, value) values ('site_url', 'https://www.vibestore-distr.store') on conflict (key) do update set value = excluded.value;
+-- ============================================================
