@@ -387,6 +387,8 @@ const frError = (m = '') => {
   if (/invalid login/i.test(m)) return 'Email ou mot de passe incorrect.'
   if (/not confirmed/i.test(m)) return 'Confirme d’abord ton email avec le lien reçu par mail.'
   if (/rate limit|too many/i.test(m)) return 'Trop de tentatives. Réessaie dans quelques minutes.'
+  if (/error sending (confirmation|recovery|magic|email|invite)/i.test(m)) return 'L’email de confirmation n’a pas pu être envoyé. Réessaie dans quelques minutes ; si ça continue, contacte VibeStore.'
+  if (/email.*(invalid|not valid)|invalid.*email/i.test(m)) return 'Cette adresse email n’est pas valide.'
   if (/row-level security|permission denied/i.test(m)) return 'Action réservée à l’équipe VibeStore.'
   if (/password/i.test(m) && /least|short|weak/i.test(m)) return 'Le mot de passe doit avoir au moins 6 caractères.'
   return m
