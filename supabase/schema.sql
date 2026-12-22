@@ -1911,3 +1911,53 @@ begin
 end $$;
 drop trigger if exists no_vote_disqualified on public.contest_votes;
 create trigger no_vote_disqualified before insert on public.contest_votes for each row execute function public._no_vote_disqualified();
+
+-- v1.24 : billets GRATUITS (prix 0) — 2 par personne et par type de billet, QR code comme les autres.
+alter table public.ticket_types drop constraint if exists ticket_types_price_check;
+alter table public.ticket_types add constraint ticket_types_price_check check (price = 0 or price between 500 and 1000000);
+
+create or replace function public.claim_free_tickets(p_type uuid, p_qty integer) returns integer
+language plpgsql security definer set search_path = public as $$
+declare chk record; i integer; v_taken integer;
+begin
+  perform pg_advisory_xact_lock(hashtext(p_type::text));
+  select * into chk from public._ticket_check(auth.uid(), p_type, p_qty);
+  if (chk.tt).price <> 0 then raise exception 'Ce billet n''est pas gratuit.'; end if;
+  select count(*) into v_taken from public.tickets where type_id = p_type and buyer_id = auth.uid() and status in ('valid','used');
+  if v_taken + p_qty > 2 then raise exception 'Les billets gratuits sont limités à 2 par personne.'; end if;
+  for i in 1..p_qty loop
+    insert into public.tickets (event_id, type_id, buyer_id, price, commission_pct, method, status)
+      values ((chk.ev).id, p_type, auth.uid(), 0, 0, 'gratuit', 'valid');
+  end loop;
+  return p_qty;
+end $$;
+grant execute on function public.claim_free_tickets(uuid, integer) to authenticated;
+
+-- v1.24 : l'organisateur termine lui-même son événement (la vente s'arrête, les billets vendus restent valables à l'entrée).
+create or replace function public.finish_event(p_event uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare ev public.events;
+begin
+  select * into ev from public.events where id = p_event;
+  if not found then raise exception 'Événement introuvable.'; end if;
+  if not (ev.owner_id = auth.uid() or public.is_admin()) then raise exception 'Cet événement n''est pas à toi.'; end if;
+  if ev.status <> 'live' then raise exception 'Seul un événement publié peut être terminé.'; end if;
+  update public.events set status = 'closed' where id = p_event;
+end $$;
+grant execute on function public.finish_event(uuid) to authenticated;
+
+-- v1.24 : plusieurs photos par candidat (4 en plus de la photo principale).
+alter table public.contest_candidates add column if not exists photos text[] not null default '{}';
+create or replace function public.organizer_set_candidate_photos(p_id uuid, p_photos text[]) returns void
+language plpgsql security definer set search_path = public as $$
+declare k public.contest_candidates; c public.contests;
+begin
+  select * into k from public.contest_candidates where id = p_id;
+  if not found then raise exception 'Candidat introuvable.'; end if;
+  select * into c from public.contests where id = k.contest_id;
+  if not (public.contest_owner(k.contest_id) or public.is_admin()) then raise exception 'Ce concours n''est pas à toi.'; end if;
+  if c.phase = 'ended' then raise exception 'Le concours est terminé.'; end if;
+  if coalesce(array_length(p_photos, 1), 0) > 4 then raise exception '4 photos supplémentaires au maximum.'; end if;
+  update public.contest_candidates set photos = coalesce(p_photos, '{}') where id = p_id;
+end $$;
+grant execute on function public.organizer_set_candidate_photos(uuid, text[]) to authenticated;

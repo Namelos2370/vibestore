@@ -26,7 +26,7 @@ export default function MyTickets() {
               <section key={t.id} className={'panel ticket' + (t.status === 'used' ? ' used' : '')}>
                 <b>{e ? e.title : 'Événement'}</b>
                 <span className="muted small">{e ? fmtDay(e.start) : ''}{e && evPlace(e) ? ` · ${evPlace(e)}` : ''}</span>
-                <span className="small">{ty ? ty.name : 'Billet'} · {fcfa(t.price)}</span>
+                <span className="small">{ty ? ty.name : 'Billet'} · {t.price ? fcfa(t.price) : 'Gratuit'}</span>
                 <div className="qrbox"><Qr text={t.code} />{t.status === 'used' && <span className="qrused">Utilisé</span>}</div>
                 <code className="tcodeline">{pretty(t.code)}</code>
               </section>

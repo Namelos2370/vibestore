@@ -5,6 +5,8 @@ import { Link, Navigate } from 'react-router-dom'
 import { useDb, useUser, myArtist, fcfa, likeCount, artistBalance, artistCommission, photoUrl, sendRequest, REQUEST_KINDS, PAYOUT_METHODS, DISTRIBUTION, isClip, activeBoosts } from '../lib/store'
 import { Bars } from './AdminOverview'
 import { Empty } from '../components/ui'
+import Assistant from '../components/Assistant'
+import Mascot from '../components/Mascot'
 import { Icon, Verified } from '../components/Icon'
 
 const DAY = 86400000
@@ -28,7 +30,7 @@ function RequestForm({ user }) {
       </label>
       <label className="field"><span>Ta demande</span><textarea id="rqmsg" rows="3" value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} /></label>
       {err && <p className="err" role="alert">{err}</p>}
-      {ok && <p className="ok" role="status">{ok}</p>}
+      {ok && <div className="okmas"><Mascot variant="max-thumb-top" mood="cheer" size={64} fade className="m-enter" /><p className="ok" role="status">{ok}</p></div>}
       <button className="btn buy" type="submit">Envoyer la demande</button>
     </form>
   )
@@ -71,6 +73,9 @@ export default function Studio() {
       <div className="artisthead">
         {photo && <img className="avatar" src={photo} alt="" width="72" height="72" />}
         <h1 className="h1">Studio de {artist.name}{artist.verified && <Verified />}</h1>
+        {db.tracks.filter((t) => t.artistId === artist.id).length === 0
+          ? <Assistant tip="studio-first">Bienvenue dans ton studio ! Pour publier ton premier titre ou clip, envoie un message à l’équipe depuis l’onglet Messages : ils s’occupent de la mise en ligne. Tu fixes ton prix dès 500 FCFA et tu suis ici tes écoutes et tes ventes.</Assistant>
+          : <Assistant tip="studio-stats">Ici tu suis tes écoutes, tes ventes et ton solde. Retrait gratuit dès 500 FCFA, traité sous 24 à 48 h. Pense à partager le lien de tes sorties sur WhatsApp : l’aperçu avec ta pochette s’affiche tout seul.</Assistant>}
       </div>
 
       <div className="tabs2" role="tablist">

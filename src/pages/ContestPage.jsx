@@ -218,6 +218,7 @@ export function CandidatePage() {
       <Link to={`/concours/${c.id}`} className="muted small">← Retour au concours {c.title}</Link>
       <div className="candhead">
         <Pic path={x.photoPath} name={x.name} className="candpic" />
+      {(x.photos || []).length > 0 && <div className="photostrip gallery">{x.photos.map((p) => <Pic key={p} path={p} name={x.name} className="cthumb" />)}</div>}
         <div>
           <span className={'cstate ' + st}>{stateLabel(c, st)}</span>
           <h1 className="h1">{x.name}</h1>

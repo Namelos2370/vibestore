@@ -20,14 +20,27 @@ export default async function handler(req, res) {
   try { html = await (await fetch(`https://${host}/index.html`)).text() } catch {}
   if (!html) { res.setHeader('Location', '/'); return res.status(302).end() }
   try {
-    if (UUID.test(String(id)) && (type === 'sortie' || type === 'artiste' || type === 'concours' || type === 'billets')) {
-      let title, desc, img
+    if (UUID.test(String(id)) && (type === 'sortie' || type === 'artiste' || type === 'concours' || type === 'billets' || type === 'candidat')) {
+      let title, desc, img, pathUrl
       if (type === 'sortie') {
         const r = await one('releases', id, 'title,kind,price,cover_path,artists(name)')
         if (r) { title = `${r.title} · ${r.artists?.name || 'VibeStore'}`; desc = `Écoute ${r.title} de ${r.artists?.name || 'cet artiste'} sur VibeStore : 30 secondes gratuites, achat dès ${r.price} FCFA.`; img = cover(r.cover_path) }
       } else if (type === 'concours') {
         const c = await one('contests', id, 'title,description,vote_price,cover_path', 'in.(live,closed)')
         if (c) { title = c.title; desc = (c.description || `Vote pour ton candidat préféré dans « ${c.title} » sur VibeStore, dès ${c.vote_price} FCFA le vote. Sans créer de compte.`).slice(0, 180); img = cover(c.cover_path) }
+      } else if (type === 'candidat') {
+        const cid = String(req.query.cid || '')
+        if (UUID.test(cid)) {
+          const c = await one('contests', id, 'title,vote_price', 'in.(live,closed)')
+          const r = await fetch(`${SB_URL}/rest/v1/contest_candidates?select=name,bio,photo_path,disqualified&id=eq.${cid}&contest_id=eq.${id}&limit=1`, { headers: { apikey: SB_ANON } })
+          const k = r.ok ? (await r.json())[0] : null
+          if (c && k && !k.disqualified) {
+            title = `Vote pour ${k.name} · ${c.title}`
+            desc = (k.bio ? k.bio + ' · ' : '') + `Soutiens ${k.name} au concours « ${c.title} » sur VibeStore, dès ${c.vote_price} FCFA le vote. Sans créer de compte.`
+            desc = desc.slice(0, 190); img = cover(k.photo_path)
+            pathUrl = `/concours/${id}/candidat/${cid}`
+          }
+        }
       } else if (type === 'billets') {
         const e = await one('events', id, 'title,description,venue,city,starts_at,cover_path', 'in.(live,closed)')
         if (e) {
@@ -39,7 +52,7 @@ export default async function handler(req, res) {
         if (a) { title = `${a.name} sur VibeStore`; desc = (a.bio || `Écoute la musique de ${a.name}${a.genre ? ' (' + a.genre + ')' : ''} sur VibeStore.`).slice(0, 180); img = cover(a.photo_path) }
       }
       if (title) {
-        const url = `${origin}/${type}/${id}`
+        const url = `${origin}${pathUrl || `/${type}/${id}`}`
         const full = `${title} · VibeStore`
         html = html
           .replace(/<title>[^<]*<\/title>/, `<title>${esc(full)}</title>`)

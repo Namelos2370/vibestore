@@ -795,3 +795,13 @@ body.touring .cookies,body.touring .installbar,body.touring .install{display:non
 .cmanage.off{opacity:.62}
 .cnum{position:absolute;top:6px;left:12px;font:800 11px var(--body);color:var(--violet);letter-spacing:.04em}
 .cacts{display:flex;flex-wrap:wrap;gap:6px;width:100%}
+
+.photostrip{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px}
+.pstrip{position:relative}
+.pstrip button{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font:700 14px/1 var(--body);cursor:pointer}
+.cthumb{width:72px;height:72px;border-radius:12px;object-fit:cover;display:block}
+.photostrip.gallery{margin-top:10px}
+.photostrip.gallery .cthumb{width:88px;height:88px}
+
+.okmas{display:flex;align-items:flex-end;gap:10px}
+.okmas .ok{margin:0 0 8px}

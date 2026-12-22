@@ -2,7 +2,7 @@ import Assistant from '../components/Assistant'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
-import { useDb, useUser, ticketsOn, myEvents, eventState, eventTypes, eventMoney, eventEditable, typeSold, createEvent, updateEvent, submitEvent, withdrawEvent, deleteEvent, saveTicketType, deleteTicketType, fcfa, PAYOUT_METHODS, MIN_TICKET_PRICE } from '../lib/store'
+import { useDb, useUser, ticketsOn, myEvents, eventState, eventTypes, eventMoney, eventEditable, typeSold, createEvent, updateEvent, submitEvent, finishEvent, withdrawEvent, deleteEvent, saveTicketType, deleteTicketType, fcfa, PAYOUT_METHODS, MIN_TICKET_PRICE, validTicketPrice } from '../lib/store'
 import { Empty } from '../components/ui'
 import Scanner from '../components/Scanner'
 import { Pic, evStateLabel, toLocalInput, fmtDate, evPlace } from '../components/contest'
@@ -39,7 +39,7 @@ function Types({ e }) {
           <h3>{f.id ? 'Modifier le billet' : 'Ajouter un type de billet'}</h3>
           <div className="row wrap">
             <label className="field grow2"><span>Nom</span><input id="ttname" value={f.name} onChange={(x) => setF({ ...f, name: x.target.value })} placeholder="Standard, VIP, Table…" /></label>
-            <label className="field grow"><span>Prix (FCFA, {MIN_TICKET_PRICE} min.)</span><input id="ttprice" type="number" min={MIN_TICKET_PRICE} step="100" value={f.price} onChange={(x) => setF({ ...f, price: x.target.value })} /></label>
+            <label className="field grow"><span>Prix (FCFA, 0 = gratuit)</span><input id="ttprice" type="number" min="0" step="100" value={f.price} onChange={(x) => setF({ ...f, price: x.target.value })} /></label>
             <label className="field grow"><span>Nombre de places</span><input id="ttqty" type="number" min="1" value={f.quantity} onChange={(x) => setF({ ...f, quantity: x.target.value })} /></label>
           </div>
           {err && <p className="err" role="alert">{err}</p>}
@@ -97,7 +97,7 @@ function Editor({ e, onDone }) {
     setBusy(true)
     try {
       if (e) { await updateEvent(user, e.id, f); onDone(e.id); return }
-      for (const r of filled) { if (!(r.name || '').trim() || !(Number(r.price) >= MIN_TICKET_PRICE) || !(Number(r.quantity) >= 1)) throw new Error(`Chaque billet a besoin d’un nom, d’un prix d’au moins ${MIN_TICKET_PRICE} FCFA et d’un nombre de places.`) }
+      for (const r of filled) { if (!(r.name || '').trim() || !validTicketPrice(r.price) || !(Number(r.quantity) >= 1)) throw new Error(`Chaque billet a besoin d’un nom, d’un prix de 0 (gratuit) ou d’au moins ${MIN_TICKET_PRICE} FCFA, et d’un nombre de places.`) }
       const id = await createEvent(user, f)
       for (const r of filled) await saveTicketType(user, id, r)
       onDone(id)
@@ -124,7 +124,7 @@ function Editor({ e, onDone }) {
           {rows.map((r, i) => (
             <div className="row wrap" key={i}>
               <label className="field grow2"><span>Nom du billet</span><input id={'tn' + i} value={r.name} onChange={setRow(i, 'name')} placeholder="Standard, VIP…" /></label>
-              <label className="field grow"><span>Prix (FCFA)</span><input id={'tp' + i} type="number" inputMode="numeric" min={MIN_TICKET_PRICE} step="100" value={r.price} onChange={setRow(i, 'price')} /></label>
+              <label className="field grow"><span>Prix (FCFA, 0 = gratuit)</span><input id={'tp' + i} type="number" inputMode="numeric" min="0" step="100" value={r.price} onChange={setRow(i, 'price')} /></label>
               <label className="field grow"><span>Places</span><input id={'tq' + i} type="number" inputMode="numeric" min="1" value={r.quantity} onChange={setRow(i, 'quantity')} /></label>
               {rows.length > 1 && <button className="btn ghost small danger" type="button" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Retirer</button>}
             </div>
@@ -160,6 +160,7 @@ function Detail({ e }) {
         {editable && <button className="btn buy small" type="button" onClick={run(() => submitEvent(user, e.id))}>Publier l’événement</button>}
         {e.status === 'pending' && <button className="btn ghost small" type="button" onClick={run(() => withdrawEvent(user, e.id))}>Retirer ma demande</button>}
         {(e.status === 'live' || e.status === 'closed') && <Link className="btn buy small" to={`/billets/${e.id}`}>Voir la page publique</Link>}
+        {e.status === 'live' && <button className="btn ghost small danger" type="button" onClick={() => window.confirm('Terminer l’événement ? La vente de billets s’arrête tout de suite. Les billets déjà vendus restent valables à l’entrée.') && run(() => finishEvent(user, e.id))()}>Terminer l’événement</button>}
         {editable && <button className="btn ghost small danger" type="button" onClick={() => window.confirm('Supprimer cet événement ?') && run(() => deleteEvent(user, e.id))()}>Supprimer</button>}
       </div>
       <Types e={e} />
@@ -190,7 +191,7 @@ export default function OrganizerEvents() {
     <>
       <h1 className="h1">Mes événements</h1>
       <p className="muted">Création gratuite.</p>
-      {creating && <Assistant tip="org-e-new">Tu peux créer plusieurs types de billets (Standard, VIP…), chacun avec son prix, dès 500 FCFA, et sa quantité. Il en faut au moins un.</Assistant>}
+      {creating && <Assistant tip="org-e-new">Tu peux créer plusieurs types de billets (Standard, VIP…), chacun avec son prix (dès 500 FCFA, ou 0 pour un billet gratuit, limité à 2 par personne) et sa quantité. Il en faut au moins un.</Assistant>}
       {!creating && !e && mine.length === 0 && <Assistant tip="org-e-first">Bienvenue ! Crée ton premier événement : lieu, date et au moins un type de billet. Il est publié tout de suite et tu peux vendre dans la foulée.</Assistant>}
       {!creating && e && <Assistant tip="org-e-detail">Partage le lien de ton événement pour vendre des billets. Le jour J, ouvre le scanner avec ton téléphone : chaque QR code ne peut entrer qu’une seule fois.</Assistant>}
       {creating ? <Editor onDone={(id) => { setCreating(false); setSel(id) }} /> : e ? (

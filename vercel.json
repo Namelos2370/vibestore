@@ -6,6 +6,7 @@
     { "source": "/artiste/:id", "destination": "/api/share?type=artiste&id=:id" },
     { "source": "/concours/:id", "destination": "/api/share?type=concours&id=:id" },
     { "source": "/concours/:id/inscription", "destination": "/api/share?type=concours&id=:id" },
+    { "source": "/concours/:id/candidat/:cid", "destination": "/api/share?type=candidat&id=:id&cid=:cid" },
     { "source": "/billets/:id", "destination": "/api/share?type=billets&id=:id" },
     { "source": "/((?!api/|assets/).*)", "destination": "/index.html" }
   ],

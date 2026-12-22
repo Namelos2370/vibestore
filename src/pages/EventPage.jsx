@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Mascot from '../components/Mascot'
 import { usePageMeta } from '../lib/seo'
-import { useDb, useUser, ticketsOn, eventState, eventTypes, typeLeft, ticketsOpen, livePayments, buyTickets, payTickets, MAX_TICKETS_PER_ORDER, fcfa } from '../lib/store'
+import { useDb, useUser, ticketsOn, eventState, eventTypes, typeLeft, ticketsOpen, livePayments, buyTickets, payTickets, claimFreeTickets, freeTaken, MAX_FREE_PER_PERSON, MAX_TICKETS_PER_ORDER, fcfa } from '../lib/store'
 import { Empty } from '../components/ui'
 import { Pic, evStateLabel, fmtDay, fmtDate, evPlace } from '../components/contest'
 
@@ -29,14 +29,16 @@ function PaySheet({ e, t, n, onClose }) {
   const [err, setErr] = useState('')
   const [info, setInfo] = useState('')
   const [done, setDone] = useState(false)
+  const free = t.price === 0
   const chosen = method || methods[0]?.id || ''
   const needsPhone = chosen === 'momo' || chosen === 'om'
   async function pay() {
     setErr('')
-    if (livePayments(db) && needsPhone && !/^(\+?237)?\s?6\d{8}$/.test(phone.replace(/\s/g, ''))) { setErr('Entre un numéro camerounais valide, par exemple 6 70 00 00 00.'); return }
+    if (!free && livePayments(db) && needsPhone && !/^(\+?237)?\s?6\d{8}$/.test(phone.replace(/\s/g, ''))) { setErr('Entre un numéro camerounais valide, par exemple 6 70 00 00 00.'); return }
     setBusy(true)
     try {
-      if (livePayments(db)) { setInfo('Valide le paiement sur ton téléphone (message ou code USSD de l’opérateur)…'); await payTickets(user, t.id, n, chosen, phone) }
+      if (free) await claimFreeTickets(user, t.id, n)
+      else if (livePayments(db)) { setInfo('Valide le paiement sur ton téléphone (message ou code USSD de l’opérateur)…'); await payTickets(user, t.id, n, chosen, phone) }
       else { await new Promise((r) => setTimeout(r, 1000)); await buyTickets(user, t.id, n, chosen) }
       setDone(true); setInfo('')
     } catch (x) { setErr(x.message); setInfo('') } finally { setBusy(false) }
@@ -48,23 +50,23 @@ function PaySheet({ e, t, n, onClose }) {
           <div className="tkdone">
             <Mascot variant="max-thumb-top" mood="cheer" size={108} fade className="m-enter" />
             <div className="tkcheck" aria-hidden="true"><svg viewBox="0 0 52 52" width="64" height="64"><circle cx="26" cy="26" r="24" fill="none" stroke="currentColor" strokeWidth="3" /><path d="M15 27l8 8 15-17" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" /></svg></div>
-            <h2>C’est payé !</h2>
+            <h2>{free ? 'C’est réservé !' : 'C’est payé !'}</h2>
             <p className="ok" role="status">{n} billet{n > 1 ? 's' : ''} « {t.name} » pour {e.title}. Ton QR code est prêt.</p>
             <Link className="btn buy wide" to="/mes-billets">Voir mes billets</Link>
             <button className="btn ghost small" type="button" onClick={onClose}>Fermer</button>
           </div>
         ) : (
           <>
-            <header className="sheethead"><h2>Paiement</h2><button className="btn ghost small" type="button" onClick={onClose} disabled={busy}>Fermer</button></header>
-            <div className="tkrecap"><div><b>{n} × {t.name}</b><span className="muted small">{e.title}</span></div><b>{fcfa(n * t.price)}</b></div>
-            <div className="radios" role="radiogroup" aria-label="Moyen de paiement">
+            <header className="sheethead"><h2>{free ? 'Réservation' : 'Paiement'}</h2><button className="btn ghost small" type="button" onClick={onClose} disabled={busy}>Fermer</button></header>
+            <div className="tkrecap"><div><b>{n} × {t.name}</b><span className="muted small">{e.title}</span></div><b>{free ? 'Gratuit' : fcfa(n * t.price)}</b></div>
+            {!free && <div className="radios" role="radiogroup" aria-label="Moyen de paiement">
               {methods.map((m) => <label key={m.id} className={'radio' + (chosen === m.id ? ' on' : '')}><input type="radio" name="tpay" checked={chosen === m.id} onChange={() => setMethod(m.id)} />{m.label}</label>)}
-            </div>
-            {livePayments(db) && needsPhone && <label className="field"><span>Numéro Mobile Money</span><input id="tphone" inputMode="tel" value={phone} onChange={(x) => setPhone(x.target.value)} placeholder="6 70 00 00 00" /></label>}
+            </div>}
+            {!free && livePayments(db) && needsPhone && <label className="field"><span>Numéro Mobile Money</span><input id="tphone" inputMode="tel" value={phone} onChange={(x) => setPhone(x.target.value)} placeholder="6 70 00 00 00" /></label>}
             {err && <p className="err" role="alert">{err}</p>}
             {info && <p className="ok" role="status">{info}</p>}
-            <button className="btn buy wide" type="button" disabled={busy || !methods.length} onClick={pay}>{busy ? 'Validation en cours…' : `Payer ${fcfa(n * t.price)}`}</button>
-            {!livePayments(db) && <p className="muted small">Démonstration : le paiement est simulé, rien n’est débité.</p>}
+            <button className="btn buy wide" type="button" disabled={busy || (!free && !methods.length)} onClick={pay}>{busy ? 'Validation en cours…' : free ? 'Réserver gratuitement' : `Payer ${fcfa(n * t.price)}`}</button>
+            {!free && !livePayments(db) && <p className="muted small">Démonstration : le paiement est simulé, rien n’est débité.</p>}
           </>
         )}
       </section>
@@ -92,7 +94,7 @@ export default function EventPage() {
   const t = types.find((x) => x.id === (pick || auto))
   const choose = (id) => { setPick(id); setQty(1) }
   const left = t ? typeLeft(db, t) : 0
-  const max = t ? Math.min(MAX_TICKETS_PER_ORDER, left) : 1
+  const max = t ? Math.min(t.price === 0 ? Math.max(0, MAX_FREE_PER_PERSON - freeTaken(db, user, t.id)) : MAX_TICKETS_PER_ORDER, left) : 1
   const url = typeof location !== 'undefined' ? `${location.origin}/billets/${e.id}` : ''
   async function share() {
     try { if (navigator.share) await navigator.share({ title: e.title, url }); else { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000) } } catch { /* annulé */ }
@@ -120,7 +122,7 @@ export default function EventPage() {
               <li key={x.id}>
                 <button type="button" role="radio" aria-checked={on} className={'tkcard' + (on ? ' on' : '') + (l <= 0 ? ' out' : '')} disabled={!open || l <= 0} onClick={() => choose(x.id)}>
                   <span className="tkname">{x.name}</span>
-                  <span className="tkprice">{fcfa(x.price)}</span>
+                  <span className="tkprice">{x.price ? fcfa(x.price) : 'Gratuit'}</span>
                   <span className="tkbar" aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
                   <span className={'tkleft' + (l > 0 && l <= 10 ? ' hot' : '')}>{l <= 0 ? 'Épuisé' : l <= 10 ? `Plus que ${l} !` : pct >= 50 ? `${pct} % vendus` : 'Disponible'}</span>
                 </button>
@@ -139,9 +141,9 @@ export default function EventPage() {
             <output aria-live="polite">{qty}</output>
             <button type="button" aria-label="Un billet de plus" disabled={qty >= max} onClick={() => setQty((q) => Math.min(max, q + 1))}>+</button>
           </div>
-          <div className="tktotal"><span className="muted small">{t.name}{qty >= max && max < MAX_TICKETS_PER_ORDER ? ' · dernier(s) billets' : ''}</span><b key={qty * t.price}>{fcfa(qty * t.price)}</b></div>
+          <div className="tktotal"><span className="muted small">{t.name}{t.price === 0 ? ` · ${MAX_FREE_PER_PERSON} max par personne` : ''}{t.price !== 0 && qty >= max && max < MAX_TICKETS_PER_ORDER ? ' · dernier(s) billets' : ''}</span><b key={qty * t.price}>{t.price ? fcfa(qty * t.price) : 'Gratuit'}</b></div>
           {user
-            ? <button className="btn buy" type="button" onClick={() => setPaying(true)}>Acheter</button>
+            ? <button className="btn buy" type="button" onClick={() => setPaying(true)} disabled={max < 1}>{max < 1 ? 'Déjà réservé' : t.price === 0 ? 'Réserver' : 'Acheter'}</button>
             : <Link className="btn buy" to="/compte">Se connecter</Link>}
         </div>
       )}

@@ -491,7 +491,7 @@ export function refresh() {
       next.clipCampaigns = (cc.data || []).map((r) => ({ id: r.id, label: r.label, amount: r.amount, note: r.note, at: ms(r.created_at) }))
       next.clipEarnings = (ce.data || []).map((r) => ({ id: r.id, campaignId: r.campaign_id, artistId: r.artist_id, trackId: r.track_id, title: r.title, views: r.views, viewsTotal: r.views_total, commissionPct: Number(r.commission_pct), gross: r.amount_gross, amount: r.amount_artist, at: ms(r.created_at) }))
       next.contests = (ct.data || []).map(mapContest)
-      next.candidates = (cd.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, name: r.name, bio: r.bio || '', photoPath: r.photo_path || '', position: r.position || 0, disqualified: !!r.disqualified }))
+      next.candidates = (cd.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, name: r.name, bio: r.bio || '', photoPath: r.photo_path || '', position: r.position || 0, disqualified: !!r.disqualified, photos: r.photos || [] }))
       next.contestVotes = (cv.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, candidateId: r.candidate_id, userId: r.user_id, qty: r.qty, amount: r.amount, commissionPct: Number(r.commission_pct), method: r.method, status: r.status, at: ms(r.created_at) }))
       next.contestPrivate = Object.fromEntries((cp.data || []).map((r) => [r.contest_id, { payoutMethod: r.payout_method, payoutNumber: r.payout_number, commissionPct: r.commission_pct == null ? null : Number(r.commission_pct) }]))
       next.contestPayouts = (cy.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, amount: r.amount, method: r.method, note: r.note, at: ms(r.created_at) }))
@@ -1483,6 +1483,7 @@ export async function deleteContest(user, id) {
 }
 /** Candidats modifiables : brouillon/refusé, ou en cours tant qu'aucun vote n'a été enregistré. */
 export const candidatesEditable = (d, c) => c.status === 'draft' || c.status === 'rejected' || (c.status === 'live' && c.phase === 'registration')
+export const MAX_CAND_PHOTOS = 4
 export async function saveCandidate(user, contestId, f) {
   const c = ownContest(user, contestId)
   const editOnly = !!f.id && !candidatesEditable(db, c) && candidateEditableInfo(c)
@@ -1492,7 +1493,13 @@ export async function saveCandidate(user, contestId, f) {
   const id = f.id || (REMOTE ? crypto.randomUUID() : uid('cd-'))
   const row = { id, contest_id: contestId, name, bio: (f.bio || '').trim() }
   if (f.photo) row.photo_path = await uploadContestImage(f.photo, id)
+  // Photos supplémentaires : celles qu'on garde + les nouvelles (4 au maximum)
+  const photos = Array.isArray(f.photos) ? [...f.photos] : (db.candidates.find((x) => x.id === id)?.photos || [])
+  for (const file of (f.morePhotos || [])) photos.push(await uploadContestImage(file, id + '-' + photos.length))
+  if (photos.length > MAX_CAND_PHOTOS) throw new Error(`${MAX_CAND_PHOTOS} photos supplémentaires au maximum.`)
+  row.photos = photos
   if (REMOTE && editOnly) {
+    must(await supabase.rpc('organizer_set_candidate_photos', { p_id: id, p_photos: photos }))
     must(await supabase.rpc('organizer_edit_candidate', { p_id: id, p_name: name, p_bio: row.bio, p_photo: row.photo_path || null }))
     return refresh()
   }
@@ -1502,8 +1509,8 @@ export async function saveCandidate(user, contestId, f) {
     return refresh()
   }
   const ex = db.candidates.find((x) => x.id === id)
-  if (ex) Object.assign(ex, { name, bio: row.bio }, row.photo_path ? { photoPath: row.photo_path } : {})
-  else db.candidates.push({ id, contestId, name, bio: row.bio, photoPath: row.photo_path || '', position: contestCandidatesAll(db, contestId).length })
+  if (ex) Object.assign(ex, { name, bio: row.bio, photos }, row.photo_path ? { photoPath: row.photo_path } : {})
+  else db.candidates.push({ id, contestId, name, bio: row.bio, photoPath: row.photo_path || '', photos, position: contestCandidatesAll(db, contestId).length })
   save()
 }
 export async function deleteCandidate(user, id) {
@@ -1676,6 +1683,10 @@ export async function reviewApplication(user, id, accept) {
 
 /* ---------- Billetterie ---------- */
 export const MIN_TICKET_PRICE = 500
+/** Un billet coûte 0 (gratuit) ou au moins 500 FCFA. */
+export const validTicketPrice = (v) => String(v ?? '').trim() !== '' && (Number(v) === 0 || Number(v) >= MIN_TICKET_PRICE)
+/** Billets gratuits : 2 par personne et par type, pour éviter qu'une seule personne vide la salle. */
+export const MAX_FREE_PER_PERSON = 2
 export const MAX_TICKETS_PER_ORDER = 10
 export const ticketsOn = (d) => d.settings.ticketsEnabled !== false
 export const EVENT_STATUS = { draft: 'Brouillon', pending: 'En attente de validation', live: 'Billets en vente', closed: 'Terminé', rejected: 'Refusé' }
@@ -1777,7 +1788,7 @@ export async function saveTicketType(user, eventId, f) {
   const name = (f.name || '').trim()
   if (name.length < 2) throw new Error('Donne un nom au billet (ex. Standard, VIP).')
   const price = Math.round(Number(f.price)), quantity = Math.round(Number(f.quantity))
-  if (!(price >= MIN_TICKET_PRICE)) throw new Error(`Le prix d’un billet est de ${MIN_TICKET_PRICE} FCFA minimum.`)
+  if (!validTicketPrice(f.price)) throw new Error(`Le prix d’un billet est de ${MIN_TICKET_PRICE} FCFA minimum, ou 0 pour un billet gratuit.`)
   if (!(quantity >= 1 && quantity <= 100000)) throw new Error('Indique le nombre de billets disponibles.')
   const id = f.id || (REMOTE ? crypto.randomUUID() : uid('tt-'))
   if (REMOTE) {
@@ -1803,6 +1814,13 @@ export async function rejectEvent(admin, id, reason) {
   const r = (reason || '').trim()
   if (r.length < 3) throw new Error('Explique en une phrase pourquoi l’événement est refusé.')
   return setEventStatus(id, 'rejected', { reject_reason: r })
+}
+/** L'organisateur termine lui-même son événement : plus aucune vente, les billets déjà vendus restent valables à l'entrée. */
+export async function finishEvent(user, id) {
+  const e = ownEvent(user, id)
+  if (e.status !== 'live') throw new Error('Seul un événement publié peut être terminé.')
+  if (REMOTE) { must(await supabase.rpc('finish_event', { p_event: id })); return refresh() }
+  e.status = 'closed'; save()
 }
 export async function closeEvent(admin, id) { requireAdmin(admin); return setEventStatus(id, 'closed') }
 export async function setEventCommission(admin, id, pct) {
@@ -1837,6 +1855,17 @@ function ticketChecks(user, typeId, qty) {
   return { n, t, e }
 }
 export const livePaymentsTickets = livePayments
+/** Billets gratuits déjà pris par une personne pour un type de billet. */
+export const freeTaken = (d, user, typeId) => (user ? (d.tickets || []).filter((x) => x.typeId === typeId && x.buyerId === user.id && x.status !== 'failed').length : 0)
+/** Réserver des billets gratuits (aucun paiement). */
+export async function claimFreeTickets(user, typeId, qty) {
+  const { n, t, e } = ticketChecks(user, typeId, qty)
+  if (t.price !== 0) throw new Error('Ce billet n’est pas gratuit.')
+  if (freeTaken(db, user, typeId) + n > MAX_FREE_PER_PERSON) throw new Error(`Les billets gratuits sont limités à ${MAX_FREE_PER_PERSON} par personne.`)
+  if (REMOTE) { must(await supabase.rpc('claim_free_tickets', { p_type: typeId, p_qty: n })); return refresh() }
+  for (let i = 0; i < n; i++) db.tickets.unshift({ id: uid('tk-'), eventId: e.id, typeId, buyerId: user.id, code: (uid('') + uid('')).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12), price: 0, commissionPct: 0, method: 'gratuit', status: 'valid', usedAt: 0, at: Date.now() })
+  save()
+}
 /** Achat simulé (démonstration). */
 export async function buyTickets(user, typeId, qty, method) {
   const { n, t, e } = ticketChecks(user, typeId, qty)

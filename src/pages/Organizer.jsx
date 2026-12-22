@@ -2,7 +2,7 @@ import Assistant from '../components/Assistant'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
-import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, reviewApplication, contestResults, contestMoney, createContest, updateContest, setContestPhase, deleteContest, saveCandidate, deleteCandidate, fcfa, MIN_VOTE_PRICE, CONTEST_PHASES, candidateVotes, contestCandidatesAll, candidateMoney, candidateEditableInfo, setCandidateDisqualified, moveCandidate } from '../lib/store'
+import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, reviewApplication, contestResults, contestMoney, createContest, updateContest, setContestPhase, deleteContest, saveCandidate, deleteCandidate, fcfa, MIN_VOTE_PRICE, CONTEST_PHASES, candidateVotes, contestCandidatesAll, MAX_CAND_PHOTOS, candidateMoney, candidateEditableInfo, setCandidateDisqualified, moveCandidate } from '../lib/store'
 import { Empty } from '../components/ui'
 import { Pic, stateLabel } from '../components/contest'
 
@@ -13,14 +13,15 @@ function Candidates({ c, locked }) {
   const list = contestCandidatesAll(db, c.id)
   const inLice = list.filter((x) => !x.disqualified).length
   const canEditInfo = candidateEditableInfo(c)
-  const [f, setF] = useState({ id: '', name: '', bio: '', photo: null })
+  const EMPTY = { id: '', name: '', bio: '', photo: null, photos: [], morePhotos: [] }
+  const [f, setF] = useState(EMPTY)
   const [err, setErr] = useState('')
   const [copied, setCopied] = useState('')
   const showMoney = c.phase !== 'registration'
   const run = (fn) => async () => { setErr(''); try { await fn() } catch (x) { setErr(x.message) } }
   async function add(e) {
     e.preventDefault(); setErr('')
-    try { await saveCandidate(user, c.id, f); setF({ id: '', name: '', bio: '', photo: null }); e.target.reset() } catch (x) { setErr(x.message) }
+    try { await saveCandidate(user, c.id, f); setF(EMPTY); e.target.reset() } catch (x) { setErr(x.message) }
   }
   const link = (x) => `${location.origin}/concours/${c.id}/candidat/${x.id}`
   const copy = async (x) => { try { await navigator.clipboard.writeText(link(x)); setCopied(x.id); setTimeout(() => setCopied(''), 2000) } catch { /* copie refusée */ } }
@@ -45,7 +46,7 @@ function Candidates({ c, locked }) {
               <div className="cacts">
                 {!locked && i > 0 && <button className="btn small ghost" type="button" aria-label={`Monter ${x.name}`} onClick={run(() => moveCandidate(user, x.id, -1))}>Monter</button>}
                 {!locked && i < list.length - 1 && <button className="btn small ghost" type="button" aria-label={`Descendre ${x.name}`} onClick={run(() => moveCandidate(user, x.id, 1))}>Descendre</button>}
-                {canEditInfo && <button className="btn small ghost" type="button" onClick={() => { setF({ id: x.id, name: x.name, bio: x.bio, photo: null }); document.getElementById('cname')?.scrollIntoView({ block: 'center' }) }}>Modifier</button>}
+                {canEditInfo && <button className="btn small ghost" type="button" onClick={() => { setF({ id: x.id, name: x.name, bio: x.bio, photo: null, photos: x.photos || [], morePhotos: [] }); document.getElementById('cname')?.scrollIntoView({ block: 'center' }) }}>Modifier</button>}
                 {!locked && <button className="btn small ghost danger" type="button" onClick={() => window.confirm(`Retirer ${x.name} ?`) && run(() => deleteCandidate(user, x.id))()}>Retirer</button>}
                 {locked && canEditInfo && c.phase !== 'ended' && (x.disqualified
                   ? <button className="btn small ghost" type="button" onClick={run(() => setCandidateDisqualified(user, x.id, false))}>Réintégrer</button>
@@ -68,8 +69,14 @@ function Candidates({ c, locked }) {
             <label className="field grow2"><span>Courte présentation (facultatif)</span><input id="cbio" value={f.bio} onChange={(e) => setF({ ...f, bio: e.target.value })} /></label>
           </div>
           <label className="field"><span>Photo (facultatif)</span><input id="cphoto" type="file" accept="image/*" onChange={(e) => setF({ ...f, photo: e.target.files?.[0] || null })} /></label>
+          <label className="field"><span>Photos supplémentaires (facultatif, {MAX_CAND_PHOTOS} max.)</span><input id="cphotos" type="file" accept="image/*" multiple onChange={(e) => setF({ ...f, morePhotos: [...e.target.files].slice(0, Math.max(0, MAX_CAND_PHOTOS - f.photos.length)) })} /></label>
+          {f.photos.length > 0 && (
+            <div className="photostrip">{f.photos.map((p) => (
+              <span key={p} className="pstrip"><Pic path={p} name={f.name} className="cthumb" /><button type="button" aria-label="Retirer cette photo" onClick={() => setF({ ...f, photos: f.photos.filter((y) => y !== p) })}>×</button></span>
+            ))}</div>
+          )}
           <button className="btn buy small" type="submit">{editing ? 'Enregistrer' : 'Ajouter'}</button>
-          {editing && <button className="btn ghost small" type="button" onClick={() => setF({ id: '', name: '', bio: '', photo: null })}>Annuler</button>}
+          {editing && <button className="btn ghost small" type="button" onClick={() => setF(EMPTY)}>Annuler</button>}
         </form>
       )}
     </section>
