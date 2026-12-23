@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
 import {
   useDb, useUser, contestsOn, ticketsOn, myContests, myEvents, contestState, eventState, contestMoney, eventMoney,
-  contestApplications, contestCandidatesAll, eventTickets, walletOf, fcfa, registrationOpen,
+  contestApplications, contestCandidatesAll, eventTickets, votesGrossOn, walletOf, fcfa, registrationOpen,
 } from '../lib/store'
 import { stateLabel, evStateLabel, fmtDate } from '../components/contest'
 import Mascot from '../components/Mascot'
@@ -87,7 +87,7 @@ export default function OrganizerDashboard() {
   const series = Array.from({ length: 14 }, (_, i) => {
     const st = today - (13 - i) * DAY
     const d = new Date(st)
-    const v = (db.contestVotes || []).filter((x) => mineC.has(x.contestId) && x.status === 'paid' && x.at >= st && x.at < st + DAY).reduce((t, x) => t + x.amount, 0)
+    const v = votesGrossOn(db, st, mineC)
       + [...mineE].flatMap((id) => eventTickets(db, id)).filter((x) => x.at >= st && x.at < st + DAY).reduce((t, x) => t + (x.simulated ? 0 : x.price), 0)
     return { label: d.getDate() + '/' + (d.getMonth() + 1), v }
   })

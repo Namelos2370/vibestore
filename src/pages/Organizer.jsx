@@ -1,8 +1,8 @@
 import Assistant from '../components/Assistant'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
-import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, reviewApplication, contestResults, contestMoney, createContest, updateContest, setContestPhase, deleteContest, saveCandidate, deleteCandidate, fcfa, MIN_VOTE_PRICE, CONTEST_PHASES, candidateVotes, contestCandidatesAll, MAX_CAND_PHOTOS, candidateMoney, candidateEditableInfo, setCandidateDisqualified, moveCandidate, candBib, nextBib, candidateVoteLog } from '../lib/store'
+import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, reviewApplication, contestResults, contestMoney, createContest, updateContest, setContestPhase, deleteContest, saveCandidate, deleteCandidate, fcfa, MIN_VOTE_PRICE, CONTEST_PHASES, candidateVotes, contestCandidatesAll, MAX_CAND_PHOTOS, candidateMoney, candidateEditableInfo, setCandidateDisqualified, moveCandidate, candBib, nextBib, loadVoteLog } from '../lib/store'
 import { Empty } from '../components/ui'
 import { Pic, stateLabel } from '../components/contest'
 
@@ -13,14 +13,27 @@ const tFull = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', 
 
 /** Historique complet des votes d'un candidat : quantité, total avant / après, date, heure et numéro utilisé. */
 function VoteLog({ x }) {
-  const db = useDb()
-  const log = candidateVoteLog(db, x.id)
+  const [log, setLog] = useState(null)
+  const [total, setTotal] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  async function more(offset) {
+    setBusy(true); setErr('')
+    try {
+      const r = await loadVoteLog(x.id, offset)
+      setTotal(r.total)
+      // un vote arrivé entre deux pages décale la liste : on écarte les doublons
+      setLog((l) => (offset ? [...l, ...r.rows.filter((v) => !l.some((o) => o.id === v.id))] : r.rows))
+    } catch (e) { setErr(e.message) } finally { setBusy(false) }
+  }
+  useEffect(() => { more(0) }, [x.id])
   return (
     <div className="votelog">
       <h4>Détail des votes de {x.name}</h4>
-      {log.length === 0 ? <p className="muted small">Aucun vote payé pour l’instant.</p> : (
+      {err && <p className="err" role="alert">{err}</p>}
+      {!log ? !err && <p className="muted small">Chargement…</p> : log.length === 0 ? <p className="muted small">Aucun vote payé pour l’instant.</p> : (
         <>
-          <p className="muted small">{log.length} paiement{log.length > 1 ? 's' : ''} · {log[0].after} vote{log[0].after > 1 ? 's' : ''} au total. Les numéros ne sont visibles que par toi et l’équipe VibeStore.</p>
+          <p className="muted small">{total} paiement{total > 1 ? 's' : ''} · {log[0].after} vote{log[0].after > 1 ? 's' : ''} au total. Les numéros ne sont visibles que par toi et l’équipe VibeStore.</p>
           <ul className="vlist">
             {log.map((v) => (
               <li key={v.id}>
@@ -30,6 +43,7 @@ function VoteLog({ x }) {
               </li>
             ))}
           </ul>
+          {log.length < total && <button className="btn small ghost" type="button" style={{ marginTop: 10 }} disabled={busy} onClick={() => more(log.length)}>{busy ? 'Chargement…' : 'Voir plus de votes'}</button>}
         </>
       )}
     </div>

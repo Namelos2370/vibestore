@@ -125,7 +125,11 @@ export async function checkStatus(ref) {
 export async function finalize(ref, ok) {
   const e = env()
   const r = await fetch(`${SB_URL}/rest/v1/rpc/finalize_order`, { method: 'POST', headers: serviceHeaders(e.service), body: JSON.stringify({ p_ref: ref, p_ok: ok }) })
-  return r.ok
+  if (!r.ok) return false
+  // le nombre de lignes modifiées vaut 0 si la commande était déjà conclue : la confirmation ne part donc qu'une fois
+  const changed = Number(await r.json().catch(() => 0))
+  if (ok && changed > 0) { const { sendReceipt } = await import('./_mail.js'); await sendReceipt(ref) }
+  return true
 }
 
 export async function startTransaction({ ref, amount, phone, method, email, name, callback }) {

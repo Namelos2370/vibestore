@@ -143,6 +143,7 @@ export function Privacy() {
         <li><b>Supabase</b> : base de données, authentification et stockage des fichiers.</li>
         <li><b>Vercel</b> : hébergement du site.</li>
         <li><b>GuTouch / InTouch</b> : paiement Mobile Money.</li>
+        <li><b>Brevo</b> : envoi des e-mails du service (confirmation d’adresse, mot de passe, confirmation d’achat).</li>
         <li><b>Outil de mesure d’audience</b> (si activé et accepté) : statistiques de visite.</li>
         <li><b>YouTube</b> (mode « confidentialité renforcée ») : lecture des clips ou publicités intégrés depuis YouTube.</li>
       </ul>

@@ -2272,3 +2272,54 @@ begin
   update public.events set status = 'closed' where id = p_event;
   perform set_config('vibestore.finish_rpc', '', true);
 end $$;
+
+-- ============================================================
+-- v1.29 : totaux exacts au-delà de 1 000 votes (calculés par la base, plus par le téléphone)
+-- ============================================================
+-- Totaux par candidat, pour les concours dont on est propriétaire (tous pour l'équipe). Un vote d'essai vaut 0 FCFA.
+create or replace function public.vote_stats() returns table (contest_id uuid, candidate_id uuid, votes bigint, gross bigint, net numeric)
+language sql stable security definer set search_path = public as $$
+  select v.contest_id, v.candidate_id, sum(v.qty)::bigint,
+         coalesce(sum(v.amount) filter (where v.provider_ref is not null), 0)::bigint,
+         coalesce(sum(v.amount * (1 - v.commission_pct / 100.0)) filter (where v.provider_ref is not null), 0)
+  from public.contest_votes v join public.contests c on c.id = v.contest_id
+  where v.status = 'paid' and (c.owner_id = auth.uid() or public.is_admin())
+    and (v.provider_ref is not null or exists (select 1 from public.settings where id = 1 and demo_payments))
+  group by v.contest_id, v.candidate_id;
+$$;
+revoke execute on function public.vote_stats() from public, anon;
+grant execute on function public.vote_stats() to authenticated;
+
+-- Recettes des votes par jour (15 derniers jours, heure du Cameroun), pour ses propres concours.
+create or replace function public.vote_days() returns table (day text, gross bigint)
+language sql stable security definer set search_path = public as $$
+  select to_char(v.created_at at time zone 'Africa/Douala', 'YYYY-MM-DD'), sum(v.amount)::bigint
+  from public.contest_votes v join public.contests c on c.id = v.contest_id
+  where v.status = 'paid' and v.provider_ref is not null and c.owner_id = auth.uid() and v.created_at > now() - interval '15 days'
+  group by 1;
+$$;
+revoke execute on function public.vote_days() from public, anon;
+grant execute on function public.vote_days() to authenticated;
+
+-- Détail des votes d'un candidat, page par page, avec le total avant et après chaque achat.
+create or replace function public.candidate_vote_log(p_candidate uuid, p_offset integer default 0, p_limit integer default 50)
+returns table (id uuid, at timestamptz, qty integer, amount integer, simulated boolean, phone text, after bigint, payments bigint)
+language plpgsql stable security definer set search_path = public as $$
+declare v_contest uuid;
+begin
+  select k.contest_id into v_contest from public.contest_candidates k where k.id = p_candidate;
+  if v_contest is null or not (public.contest_owner(v_contest) or public.is_admin()) then raise exception 'Réservé à l''organisateur du concours.'; end if;
+  return query
+    select x.id, x.created_at, x.qty, case when x.provider_ref is null then 0 else x.amount end, x.provider_ref is null, coalesce(x.voter_phone, ''), x.running, x.n
+    from (
+      select v.id, v.created_at, v.qty, v.amount, v.provider_ref, v.voter_phone,
+             sum(v.qty) over (order by v.created_at, v.id)::bigint as running, count(*) over ()::bigint as n
+      from public.contest_votes v
+      where v.candidate_id = p_candidate and v.status = 'paid'
+        and (v.provider_ref is not null or exists (select 1 from public.settings s where s.id = 1 and s.demo_payments))
+    ) x
+    order by x.created_at desc, x.id desc
+    offset greatest(0, coalesce(p_offset, 0)) limit least(100, greatest(1, coalesce(p_limit, 50)));
+end $$;
+revoke execute on function public.candidate_vote_log(uuid, integer, integer) from public, anon;
+grant execute on function public.candidate_vote_log(uuid, integer, integer) to authenticated;

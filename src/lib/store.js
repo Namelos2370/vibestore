@@ -428,6 +428,17 @@ function loadSnapshot() {
   } catch {}
 }
 let refreshing = null
+/** Lit toutes les lignes d'une requête : Supabase n'en renvoie que 1 000 à la fois. `make` doit trier de façon stable (par id en dernier). */
+const PAGE = 1000
+async function allRows(make) {
+  const rows = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await make().range(from, from + PAGE - 1)
+    if (error) { if (from === 0) return { data: null, error }; throw error }  // jamais de total calculé sur une liste coupée
+    rows.push(...data)
+    if (data.length < PAGE) return { data: rows, error: null }
+  }
+}
 let suspendedNotice = false
 function notify() { version++; listeners.forEach((l) => l()) }
 export function refresh() {
@@ -441,12 +452,12 @@ export function refresh() {
         await supabase.from('likes').upsert(g.map((id) => ({ user_id: session.user.id, track_id: id })), { onConflict: 'user_id,track_id', ignoreDuplicates: true })
         setGuestLikes([])
       }
-      const [st, ar, re, tr, pu, pr, no, lk, lc, ap, an, po, rq, iv, pm, cc, ce, bo, ct, cd, cv, cp, cy, tl, ca, ev, tt, tk, ep, ey, ts, wd, wl, cn] = await Promise.all([
+      const [st, ar, re, tr, pu, pr, no, lk, lc, ap, an, po, rq, iv, pm, cc, ce, bo, ct, cd, cv, cp, cy, tl, ca, ev, tt, tk, ep, ey, ts, wd, wl, cn, vs, vd] = await Promise.all([
         supabase.from('settings').select('*').eq('id', 1).maybeSingle(),
-        supabase.from('artists').select('*').order('created_at'),
-        supabase.from('releases').select('*').order('created_at'),
-        supabase.from('tracks').select('*').order('created_at'),
-        session ? supabase.from('purchases').select('*').eq('status', 'paid').order('created_at') : Promise.resolve({ data: [] }),
+        allRows(() => supabase.from('artists').select('*').order('created_at').order('id')),
+        allRows(() => supabase.from('releases').select('*').order('created_at').order('id')),
+        allRows(() => supabase.from('tracks').select('*').order('created_at').order('id')),
+        session ? allRows(() => supabase.from('purchases').select('*').eq('status', 'paid').order('created_at').order('id')) : Promise.resolve({ data: [] }),
         session ? supabase.from('profiles').select('*').eq('id', session.user.id).maybeSingle() : Promise.resolve({ data: null }),
         supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(50),
         session ? supabase.from('likes').select('track_id').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
@@ -461,21 +472,23 @@ export function refresh() {
         session ? supabase.from('clip_earnings').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
         supabase.from('clip_boosts').select('*').order('created_at', { ascending: false }),
         supabase.from('contests').select('*').order('created_at', { ascending: false }),
-        supabase.from('contest_candidates').select('*').order('position').order('created_at'),
-        session ? supabase.from('contest_votes').select('*').order('created_at', { ascending: false }).limit(5000) : Promise.resolve({ data: [] }),
+        allRows(() => supabase.from('contest_candidates').select('*').order('position').order('created_at').order('id')),
+        session ? supabase.from('contest_votes').select('*').order('created_at', { ascending: false }).limit(1000) : Promise.resolve({ data: [] }),
         session ? supabase.from('contest_private').select('*') : Promise.resolve({ data: [] }),
         session ? supabase.from('contest_payouts').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
         supabase.rpc('contest_tally'),
-        session ? supabase.from('contest_applications').select('*').order('created_at', { ascending: false }).limit(2000) : Promise.resolve({ data: [] }),
+        session ? allRows(() => supabase.from('contest_applications').select('*').order('created_at', { ascending: false }).order('id')) : Promise.resolve({ data: [] }),
         supabase.from('events').select('*').order('starts_at'),
         supabase.from('ticket_types').select('*').order('position').order('created_at'),
-        session ? supabase.from('tickets').select('*').neq('status', 'failed').order('created_at', { ascending: false }).limit(5000) : Promise.resolve({ data: [] }),
+        session ? allRows(() => supabase.from('tickets').select('*').neq('status', 'failed').order('created_at', { ascending: false }).order('id')) : Promise.resolve({ data: [] }),
         session ? supabase.from('event_private').select('*') : Promise.resolve({ data: [] }),
         session ? supabase.from('event_payouts').select('*').order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
         supabase.rpc('ticket_sold'),
         session ? supabase.from('withdrawals').select('*').order('created_at', { ascending: false }).limit(500) : Promise.resolve({ data: [] }),
         session ? supabase.rpc('wallet_summary') : Promise.resolve({ data: null }),
         supabase.rpc('clip_comment_counts'),
+        session ? supabase.rpc('vote_stats') : Promise.resolve({ data: null }),
+        session ? supabase.rpc('vote_days') : Promise.resolve({ data: null }),
       ])
       if (tr.error && ar.error && re.error) throw new Error('Hors connexion')
       const next = emptyDb()
@@ -508,6 +521,9 @@ export function refresh() {
       next.eventPayouts = (ey.data || []).map((r) => ({ id: r.id, eventId: r.event_id, amount: r.amount, method: r.method, note: r.note, at: ms(r.created_at) }))
       next.withdrawals = (wd.data || []).map((r) => ({ id: r.id, ownerId: r.owner_id, amount: r.amount, method: r.method, number: r.number, status: r.status, note: r.note || '', at: ms(r.created_at), doneAt: r.processed_at ? ms(r.processed_at) : 0 }))
       next.wallet = wl.data || null
+      // Totaux des votes calculés par la base (null tant que la mise à jour v1.29 n'est pas installée : on compte alors les lignes reçues)
+      next.voteStats = vs.data ? vs.data.map((r) => ({ contestId: r.contest_id, candidateId: r.candidate_id, votes: Number(r.votes), gross: Number(r.gross), net: Number(r.net) })) : null
+      next.voteDays = vd.data ? Object.fromEntries(vd.data.map((r) => [r.day, Number(r.gross)])) : null
       next.commentCounts = Object.fromEntries((cn.data || []).map((r) => [r.track_id, Number(r.n)]))
       next.sold = Object.fromEntries((ts.data || []).map((r) => [r.type_id, Number(r.sold)]))
       next.tally = Object.fromEntries((tl.data || []).map((r) => [r.candidate_id, Number(r.votes)]))
@@ -517,7 +533,7 @@ export function refresh() {
       me = pr.data ? mapProfile(pr.data, session.user.email) : null
       if (me && me.blocked) { suspendedNotice = me.banned ? 'banned' : true; supabase.auth.signOut(); me = null }
       if (me && me.role === 'admin') {
-        const mb = await supabase.from('profiles').select('id,name,email,city,role,blocked,banned,blocked_reason,created_at').order('created_at', { ascending: false }).limit(5000)
+        const mb = await allRows(() => supabase.from('profiles').select('id,name,email,city,role,blocked,banned,blocked_reason,created_at').order('created_at', { ascending: false }).order('id'))
         next.members = (mb.data || []).map((m) => ({ id: m.id, name: m.name, email: m.email, city: m.city || '', role: m.role, blocked: !!m.blocked, banned: !!m.banned, blockedReason: m.blocked_reason || '', createdAt: ms(m.created_at) }))
       }
       next.users = me ? [me] : []
@@ -1475,6 +1491,7 @@ export const contestCandidates = (d, id) => (d.candidates || []).filter((x) => x
 export const contestCandidatesAll = (d, id) => (d.candidates || []).filter((x) => x.contestId === id).sort(byPos)
 /** Argent d'un candidat : votes payés, brut et part de l'organisateur après commission. */
 export function candidateMoney(d, candidateId) {
+  if (d.voteStats) { const x = d.voteStats.find((r) => r.candidateId === candidateId); return { gross: x ? x.gross : 0, net: x ? Math.round(x.net) : 0 } }
   const v = (d.contestVotes || []).filter((x) => x.candidateId === candidateId && x.status === 'paid')
   return { gross: v.reduce((t, x) => t + x.amount, 0), net: Math.round(v.reduce((t, x) => t + x.amount * (1 - x.commissionPct / 100), 0)) }
 }
@@ -1485,6 +1502,21 @@ export function candidateVoteLog(d, candidateId) {
   const asc = (d.contestVotes || []).filter((v) => v.candidateId === candidateId && v.status === 'paid').sort((a, b) => a.at - b.at)
   let run = 0
   return asc.map((v) => { const before = run; run += v.qty; return { id: v.id, at: v.at, qty: v.qty, amount: v.amount, before, after: run, phone: v.voterPhone || '', method: v.method, simulated: !!v.simulated } }).reverse()
+}
+/** Une page du détail des votes : { rows, total } (la vraie base calcule avant / après sur la totalité des votes). */
+export async function loadVoteLog(candidateId, offset = 0, limit = 50) {
+  if (REMOTE) {
+    const { data, error } = await supabase.rpc('candidate_vote_log', { p_candidate: candidateId, p_offset: offset, p_limit: limit })
+    if (!error) return { rows: data.map((r) => ({ id: r.id, at: ms(r.at), qty: r.qty, amount: r.amount, simulated: r.simulated, phone: r.phone, before: Number(r.after) - r.qty, after: Number(r.after) })), total: data.length ? Number(data[0].payments) : offset }
+    if (!/does not exist|could not find/i.test(error.message || '')) throw new Error(frError(error.message))
+  }
+  const all = candidateVoteLog(db, candidateId)
+  return { rows: all.slice(offset, offset + limit), total: all.length }
+}
+/** Recettes des votes de l'organisateur pour un jour donné (minuit local). */
+export function votesGrossOn(d, start, contestIds) {
+  if (d.voteDays) { const x = new Date(start); return d.voteDays[`${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`] || 0 }
+  return (d.contestVotes || []).filter((x) => contestIds.has(x.contestId) && x.status === 'paid' && x.at >= start && x.at < start + 864e5).reduce((t, x) => t + x.amount, 0)
 }
 export const candidateVotes = (d, candidateId) => (REMOTE ? d.tally?.[candidateId] || 0 : (d.contestVotes || []).filter((v) => v.candidateId === candidateId && v.status === 'paid').reduce((t, v) => t + v.qty, 0))
 /** Classement visible ? (l'organisateur et l'équipe le voient toujours) */
@@ -1497,10 +1529,11 @@ export function contestResults(d, c) {
 export const contestCommission = (d, id) => d.contestPrivate?.[id]?.commissionPct ?? d.settings.voteCommissionPct
 /** Argent d'un concours : votes payés, brut, part de l'organisateur (après commission), déjà versé, reste dû. */
 export function contestMoney(d, id) {
-  const v = (d.contestVotes || []).filter((x) => x.contestId === id && x.status === 'paid')
-  const votes = v.reduce((t, x) => t + x.qty, 0)
-  const gross = v.reduce((t, x) => t + x.amount, 0)
-  const net = Math.round(v.reduce((t, x) => t + x.amount * (1 - x.commissionPct / 100), 0))
+  const v = d.voteStats ? d.voteStats.filter((x) => x.contestId === id)
+    : (d.contestVotes || []).filter((x) => x.contestId === id && x.status === 'paid').map((x) => ({ votes: x.qty, gross: x.amount, net: x.amount * (1 - x.commissionPct / 100) }))
+  const votes = v.reduce((t, x) => t + x.votes, 0)
+  const gross = v.reduce((t, x) => t + x.gross, 0)
+  const net = Math.round(v.reduce((t, x) => t + x.net, 0))
   const paid = (d.contestPayouts || []).filter((x) => x.contestId === id).reduce((t, x) => t + x.amount, 0)
   return { votes, gross, net, commission: gross - net, paid, due: Math.max(0, net - paid) }
 }
