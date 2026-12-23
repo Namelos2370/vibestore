@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useDb, setContestPhase, CONTEST_PHASES, contestState, contestCandidates, contestMoney, contestCommission, approveContest, rejectContest, closeContest, deleteContest, setContestCommission, recordContestPayout, updateSettings, contestsOn, fcfa, PAYOUT_METHODS } from '../lib/store'
+import { useDb, candidatesEditable, setContestPhase, CONTEST_PHASES, contestState, contestCandidates, contestMoney, contestCommission, approveContest, rejectContest, closeContest, deleteContest, setContestCommission, recordContestPayout, updateSettings, contestsOn, fcfa, PAYOUT_METHODS } from '../lib/store'
 import { Empty } from '../components/ui'
 import { stateLabel, fmtDate } from '../components/contest'
+import { Candidates } from './Organizer'
 
 export function Row({ admin, c }) {
   const db = useDb()
   const [open, setOpen] = useState(false)
+  const [cands, setCands] = useState(false)
   const [err, setErr] = useState('')
   const [pct, setPct] = useState(db.contestPrivate[c.id]?.commissionPct ?? '')
   const [pay, setPay] = useState({ amount: '', method: 'momo', note: '' })
@@ -33,6 +35,8 @@ export function Row({ admin, c }) {
             {(c.status === 'live' || c.status === 'closed') && <label className="field"><span>Phase</span><select value={c.phase} onChange={(e) => run(() => setContestPhase(admin, c.id, e.target.value))()}>{CONTEST_PHASES.map(([k, lab]) => <option key={k} value={k}>{lab}</option>)}</select></label>}
             <button className="btn ghost small danger" type="button" onClick={() => window.confirm('Supprimer ce concours, ses candidats et ses votes ?') && run(() => deleteContest(admin, c.id))()}>Supprimer</button>
           </div>
+          <button className="btn small ghost" type="button" aria-expanded={cands} onClick={() => setCands(!cands)}>{cands ? 'Masquer les candidats' : 'Gérer les candidats'}</button>
+          {cands && <Candidates c={c} locked={!candidatesEditable(db, c)} />}
           <div className="stats">
             <div className="stat"><span>Encaissé</span><b>{fcfa(m.gross)}</b></div>
             <div className="stat"><span>Commission VibeStore</span><b>{fcfa(m.commission)}</b></div>

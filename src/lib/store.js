@@ -881,13 +881,29 @@ export async function deleteMyAccount(user, confirm) {
   if (!user) throw new Error('Connecte-toi.')
   if ((confirm || '').trim().toLowerCase() !== (user.email || '').toLowerCase()) throw new Error('L’adresse e-mail saisie ne correspond pas à ton compte.')
   if (!REMOTE) throw new Error('Disponible avec la vraie base.')
+  await callDeleteAccount({ confirm })
+  await signOut()
+}
+async function callDeleteAccount(body) {
   const { data: { session } } = await supabase.auth.getSession()
   if (!session) throw new Error('Reconnecte-toi, puis réessaie.')
   let res
-  try { res = await fetch('/api/delete-account', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ confirm }) }) } catch { throw new Error('Connexion impossible. Vérifie ton réseau.') }
+  try { res = await fetch('/api/delete-account', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify(body) }) } catch { throw new Error('Connexion impossible. Vérifie ton réseau.') }
   const j = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(j.error || 'La suppression n’a pas pu se faire. Écris-nous.')
-  await signOut()
+  if (!res.ok) throw new Error(j.error || 'La suppression n’a pas pu se faire. Réessaie.')
+}
+/** L'équipe supprime un inscrit : mêmes règles que la suppression par la personne, justificatifs de paiement conservés sans nom. */
+export async function deleteMember(admin, id) {
+  requireAdmin(admin)
+  if (id === admin.id) throw new Error('Tu ne peux pas supprimer ton propre compte.')
+  const m = memberList(db).find((x) => x.id === id)
+  if (!m) throw new Error('Compte introuvable.')
+  if (m.role === 'admin') throw new Error('Un compte de l’équipe ne peut pas être supprimé ici.')
+  if (REMOTE) { await callDeleteAccount({ userId: id }); return refresh() }
+  if (db.artists.some((a) => a.userId === id)) throw new Error('Ce compte est lié à une fiche artiste. Supprime d’abord la fiche dans Artistes, puis le compte ici.')
+  if (db.contests.some((c) => c.ownerId === id && ['live', 'pending'].includes(c.status))) throw new Error('Cette personne a un concours en cours. Termine ou supprime ce concours avant.')
+  if (db.events.some((e) => e.ownerId === id && ['live', 'pending'].includes(e.status))) throw new Error('Cette personne a un événement en ligne. Termine ou supprime cet événement avant.')
+  db.users = db.users.filter((u) => u.id !== id); save()
 }
 /* ---------- Journal des erreurs (admin) ---------- */
 export async function loadSiteErrors(admin) {
@@ -1667,11 +1683,18 @@ export async function saveCandidate(user, contestId, f) {
   else db.candidates.push({ id, contestId, name, bio: row.bio, photoPath: row.photo_path || '', photos, position: contestCandidatesAll(db, contestId).length, bib: row.bib || nextBib(db, contestId) })
   save()
 }
+/** De l'argent réel a été reçu pour ce candidat : ses votes sont des justificatifs, on ne le supprime plus. */
+export const hasPaidVotes = (d, id) => candidateMoney(d, id).gross > 0
 export async function deleteCandidate(user, id) {
   const cd = db.candidates.find((x) => x.id === id); if (!cd) return
   const c = ownContest(user, cd.contestId)
-  if (user.role !== 'admin' && !candidatesEditable(db, c)) throw new Error('Les inscriptions sont terminées : la liste des candidats ne peut plus changer.')
-  if (REMOTE) { must(await supabase.from('contest_candidates').delete().eq('id', id).select()); return refresh() }
+  if (user.role !== 'admin' && (c.status === 'closed' || ['results', 'ended'].includes(c.phase))) throw new Error('Le concours est terminé : seule l’équipe VibeStore peut supprimer un candidat.')
+  if (hasPaidVotes(db, id)) throw new Error('Ce candidat a reçu des votes payés : disqualifie-le au lieu de le supprimer.')
+  if (REMOTE) {
+    const { error } = await supabase.rpc('delete_candidate', { p_id: id })
+    if (error) throw new Error(/could not find|does not exist/i.test(error.message) ? 'Lance d’abord le fichier SQL v1.31 dans Supabase.' : frError(error.message))
+    return refresh()
+  }
   db.candidates = db.candidates.filter((x) => x.id !== id); db.contestVotes = db.contestVotes.filter((x) => x.candidateId !== id); save()
 }
 /** Disqualifier (ou réintégrer) un candidat : il disparaît de la page de vote et du classement, les votes déjà payés restent comptés dans les recettes. */

@@ -2,7 +2,7 @@ import Assistant from '../components/Assistant'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
-import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, reviewApplication, contestResults, contestMoney, createContest, updateContest, setContestPhase, deleteContest, saveCandidate, deleteCandidate, fcfa, MIN_VOTE_PRICE, CONTEST_PHASES, candidateVotes, contestCandidatesAll, MAX_CAND_PHOTOS, candidateMoney, candidateEditableInfo, setCandidateDisqualified, moveCandidate, candBib, nextBib, loadVoteLog } from '../lib/store'
+import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, reviewApplication, contestResults, contestMoney, createContest, updateContest, setContestPhase, deleteContest, saveCandidate, deleteCandidate, fcfa, MIN_VOTE_PRICE, CONTEST_PHASES, candidateVotes, contestCandidatesAll, MAX_CAND_PHOTOS, candidateMoney, candidateEditableInfo, setCandidateDisqualified, moveCandidate, hasPaidVotes, candBib, nextBib, loadVoteLog } from '../lib/store'
 import { Empty } from '../components/ui'
 import { Pic, stateLabel } from '../components/contest'
 
@@ -50,7 +50,7 @@ function VoteLog({ x }) {
   )
 }
 
-function Candidates({ c, locked }) {
+export function Candidates({ c, locked }) {
   const db = useDb()
   const user = useUser()
   const list = contestCandidatesAll(db, c.id)
@@ -85,13 +85,13 @@ function Candidates({ c, locked }) {
               <div className="cinfo">
                 <b>{x.name}{x.disqualified && <span className="cstate"> Disqualifié</span>}</b>
                 {x.bio && <span className="muted small">{x.bio}</span>}
-                {showMoney && <span className="small">{candidateVotes(db, x.id)} vote{candidateVotes(db, x.id) > 1 ? 's' : ''} · {fcfa(mon.gross)} récoltés · {fcfa(mon.net)} pour toi</span>}
+                {showMoney && <span className="small">{candidateVotes(db, x.id)} vote{candidateVotes(db, x.id) > 1 ? 's' : ''} · {fcfa(mon.gross)} récoltés · {fcfa(mon.net)} pour {c.ownerId === user?.id ? 'toi' : 'l’organisateur'}</span>}
               </div>
               <div className="cacts">
                 {!locked && i > 0 && <button className="btn small ghost" type="button" aria-label={`Monter ${x.name}`} onClick={run(() => moveCandidate(user, x.id, -1))}>Monter</button>}
                 {!locked && i < list.length - 1 && <button className="btn small ghost" type="button" aria-label={`Descendre ${x.name}`} onClick={run(() => moveCandidate(user, x.id, 1))}>Descendre</button>}
                 {canEditInfo && <button className="btn small ghost" type="button" onClick={() => { setF({ id: x.id, name: x.name, bio: x.bio, bib: String(candBib(x)), photo: null, photos: x.photos || [], morePhotos: [] }); document.getElementById('cname')?.scrollIntoView({ block: 'center' }) }}>Modifier</button>}
-                {!locked && <button className="btn small ghost danger" type="button" onClick={() => window.confirm(`Retirer ${x.name} ?`) && run(() => deleteCandidate(user, x.id))()}>Retirer</button>}
+                {(user?.role === 'admin' || (c.status !== 'closed' && !['results', 'ended'].includes(c.phase))) && !hasPaidVotes(db, x.id) && <button className="btn small ghost danger" type="button" onClick={() => window.confirm(`Supprimer ${x.name} de ce concours ? Sa fiche, ses photos${showMoney ? ' et ses votes d’essai' : ''} disparaissent définitivement.`) && run(() => deleteCandidate(user, x.id))()}>Supprimer</button>}
                 {locked && canEditInfo && c.phase !== 'ended' && (x.disqualified
                   ? <button className="btn small ghost" type="button" onClick={run(() => setCandidateDisqualified(user, x.id, false))}>Réintégrer</button>
                   : <button className="btn small ghost danger" type="button" onClick={() => window.confirm(`Disqualifier ${x.name} ? Il disparaît de la page de vote et du classement. Les votes déjà payés ne sont pas remboursés.`) && run(() => setCandidateDisqualified(user, x.id, true))()}>Disqualifier</button>)}

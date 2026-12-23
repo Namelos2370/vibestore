@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { memberList, setMemberBlocked, banMember, organizerRows } from '../lib/store'
+import { memberList, setMemberBlocked, banMember, deleteMember, organizerRows } from '../lib/store'
 
 const ROLES = { listener: 'Auditeur', artist: 'Artiste', admin: 'Équipe' }
 
@@ -16,11 +16,19 @@ export function MemberActions({ m, admin, onError }) {
     go(() => banMember(admin, m.id, r))
   }
   const restore = () => window.confirm(m.banned ? `Lever le bannissement de ${m.name} ? Ses concours et événements retirés ne reviennent pas automatiquement.` : `Rétablir ${m.name} ?`) && go(() => setMemberBlocked(admin, m.id, false))
-  if (m.blocked) return <button className="btn small buy mact" type="button" disabled={busy} onClick={restore}>{m.banned ? 'Lever le ban' : 'Rétablir'}</button>
+  const remove = () => {
+    const r = window.prompt(`Supprimer définitivement ${m.name} (${m.email}) ? La personne perd l’accès à sa musique et à ses billets.${m.blocked ? ' Attention : elle pourra se réinscrire avec le même e-mail.' : ''} Écris SUPPRIMER pour confirmer :`, '')
+    if (r === null) return
+    if (r.trim().toUpperCase() !== 'SUPPRIMER') { onError?.('Suppression annulée : il faut écrire SUPPRIMER.'); return }
+    go(() => deleteMember(admin, m.id))
+  }
+  const del = <button className="btn small ghost danger mact" type="button" disabled={busy} onClick={remove}>{busy ? 'Un instant…' : 'Supprimer'}</button>
+  if (m.blocked) return <span className="mactions"><button className="btn small buy mact" type="button" disabled={busy} onClick={restore}>{m.banned ? 'Lever le ban' : 'Rétablir'}</button>{del}</span>
   return (
     <span className="mactions">
       <button className="btn small ghost mact" type="button" disabled={busy} onClick={suspend}>Suspendre</button>
       <button className="btn small ghost danger mact" type="button" disabled={busy} onClick={ban}>Bannir</button>
+      {del}
     </span>
   )
 }
@@ -36,7 +44,7 @@ function exportMembers(list) {
 export default function MembersTab({ db, admin }) {
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('all')
-  const [err, setErr] = useState('')
+  const [errs, setErrs] = useState({ id: '', text: '' })
     const all = memberList(db).filter((m) => m.email || m.name !== 'Compte supprimé')
   const orgIds = new Set(organizerRows(db).map((o) => o.id))
   const list = all.filter((m) => {
@@ -59,14 +67,13 @@ export default function MembersTab({ db, admin }) {
         <h2 className="h2">Inscrits <span className="mcount">{all.length}</span></h2>
         {all.length > 0 && <button className="btn small ghost" type="button" onClick={() => exportMembers(list)}>Exporter en CSV</button>}
       </div>
-      <p className="muted small">Suspendre bloque la connexion et les achats, et se rétablit à tout moment. Bannir est définitif : le compte est suspendu et ses concours et événements sont retirés.</p>
+      <p className="muted small">Suspendre bloque la connexion et les achats, et se rétablit à tout moment. Bannir est définitif : le compte est suspendu et ses concours et événements sont retirés. Supprimer efface le compte ; pour empêcher quelqu’un de revenir, bannis-le plutôt.</p>
       <input className="msearch" type="search" aria-label="Rechercher un inscrit" placeholder="Nom, email ou ville" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="mfilters" role="group" aria-label="Filtrer les inscrits">
         {FILTERS.map(([k, l]) => (
           <button key={k} type="button" className={filter === k ? 'on' : ''} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}<span>{count(k)}</span></button>
         ))}
       </div>
-      {err && <p className="err" role="alert">{err}</p>}
       {list.length === 0 && <p className="muted">Aucun inscrit pour cette recherche.</p>}
       <ul className="mlist">
         {list.map((m) => (
@@ -76,14 +83,15 @@ export default function MembersTab({ db, admin }) {
               <div className="mtop">
                 <b>{m.name}</b>
                 <span className={'mbadge r-' + m.role}>{ROLES[m.role] || m.role}</span>
-                {orgIds.has(m.id) && <span className="mbadge org">Organisateur</span>}
+                {orgIds.has(m.id) && <span className="mbadge borg">Organisateur</span>}
                 {m.banned ? <span className="mbadge stop">Banni</span> : m.blocked && <span className="mbadge stop">Suspendu</span>}
               </div>
               <div className="mmail">{m.email}</div>
               <div className="mmeta">{[m.city, m.createdAt ? `Inscrit le ${new Date(m.createdAt).toLocaleDateString('fr-FR')}` : ''].filter(Boolean).join(' · ')}</div>
               {m.blocked && m.blockedReason && <div className="mmeta">Motif : {m.blockedReason}</div>}
             </div>
-            <MemberActions m={m} admin={admin} onError={setErr} />
+            <MemberActions m={m} admin={admin} onError={(text) => setErrs({ id: m.id, text })} />
+            {errs.text && errs.id === m.id && <p className="err merr" role="alert">{errs.text}</p>}
           </li>
         ))}
       </ul>

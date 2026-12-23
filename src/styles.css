@@ -816,7 +816,7 @@ body.touring .cookies,body.touring .installbar,body.touring .install{display:non
 .mfilters button.on{background:var(--violet);border-color:var(--violet);color:#fff}
 .mfilters button.on span{background:rgba(255,255,255,.22);color:#fff}
 .mlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
-.mem{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.mem{display:grid;grid-template-columns:42px minmax(0,1fr);gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
 .mem.off{opacity:.78;border-color:#c0392b55;background:var(--surface2)}
 .mav{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font:600 17px var(--body);background:var(--surface2);color:var(--violet)}
 .mav.r-artist{background:var(--violet);color:#fff}
@@ -830,7 +830,6 @@ body.touring .cookies,body.touring .installbar,body.touring .install{display:non
 .mmail{margin-top:3px;font-size:13px;color:var(--ink);overflow-wrap:anywhere}
 .mmeta{margin-top:2px;font-size:12px;color:var(--muted)}
 .mact{white-space:nowrap;align-self:start}
-@media (max-width:380px){.mem{grid-template-columns:42px minmax(0,1fr)}.mact{grid-column:2;justify-self:start}}
 
 /* Typographie : plus douce et plus aérée */
 p { margin-block: 0 .9em; }
@@ -863,10 +862,18 @@ h1, .h1, h2, .brand { font-weight: 700; }
 .mactions{display:inline-flex;gap:8px;flex-wrap:wrap}
 .orgdetail{border-top:1px solid var(--line);padding-top:12px}
 .orgdetail h4{margin:12px 0 8px;font:700 15px var(--display)}
-.mbadge.org{background:#e8f0ff;color:#1d4fb8}
+.mbadge.borg{background:#e8f0ff;color:#1d4fb8}
 .mbadge.ok{background:#e3f4ec;color:#19734a}
 .mbadge.warn{background:#fff1cc;color:#8a5a00}
-.mem .mactions{flex-direction:column;align-self:start}
+.mem .mactions,.mem .merr{grid-column:1/-1;margin:0}
+.mem .mactions{display:flex}
+.mem .mactions .btn{flex:1 1 0;text-align:center;justify-content:center;padding-left:8px;padding-right:8px;font-size:14px}
+.mem .mactions{flex-wrap:nowrap}
+/* Fiche concours / événement dans l'admin : tout en une colonne */
+.track .stack{display:flex;flex-direction:column;gap:12px;width:100%;min-width:0}
+.track .stack>*{min-width:0}
+.track .stack>.btn{align-self:flex-start}
+.track .stack .panel{padding:14px 12px}
 
 /* Tableau de bord de l'organisateur */
 .dashactions{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 6px}

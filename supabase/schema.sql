@@ -2408,3 +2408,90 @@ begin
 end $$;
 revoke execute on function public.anonymize_account(uuid) from public, anon, authenticated;
 grant execute on function public.anonymize_account(uuid) to service_role;
+
+-- ============================================================
+-- v1.31 : supprimer un inscrit depuis l'admin, supprimer un candidat d'un concours
+-- ============================================================
+-- Un candidat qui a reçu de l'argent réel ne se supprime pas (ses votes sont des justificatifs) : on le disqualifie.
+create or replace function public._candidate_keep_paid() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from public.contests where id = old.contest_id)
+     and exists (select 1 from public.contest_votes where candidate_id = old.id and provider_ref is not null and status in ('paid','pending')) then
+    raise exception 'Ce candidat a reçu des votes payés : disqualifie-le au lieu de le supprimer.';
+  end if;
+  return old;
+end $$;
+drop trigger if exists candidate_keep_paid on public.contest_candidates;
+create trigger candidate_keep_paid before delete on public.contest_candidates for each row execute function public._candidate_keep_paid();
+
+create or replace function public.delete_candidate(p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_contest uuid; c public.contests;
+begin
+  select contest_id into v_contest from public.contest_candidates where id = p_id;
+  if v_contest is null then raise exception 'Candidat introuvable.'; end if;
+  if not (public.contest_owner(v_contest) or public.is_admin()) then raise exception 'Ce concours n''est pas à toi.'; end if;
+  select * into c from public.contests where id = v_contest;
+  if not public.is_admin() and (c.phase in ('results','ended') or c.status = 'closed') then raise exception 'Le concours est terminé : seule l''équipe VibeStore peut supprimer un candidat.'; end if;
+  delete from public.contest_candidates where id = p_id;
+end $$;
+revoke execute on function public.delete_candidate(uuid) from public, anon;
+grant execute on function public.delete_candidate(uuid) to authenticated;
+
+-- Suppression d'un compte par la personne ou par l'équipe.
+create or replace function public._account_block(p_user uuid, p_by_admin boolean) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare pr public.profiles%rowtype; w jsonb; v_money bigint;
+begin
+  select * into pr from public.profiles where id = p_user;
+  if not found then return 'Compte introuvable.'; end if;
+  if pr.role = 'admin' then return 'Un compte de l''équipe ne peut pas être supprimé ici.'; end if;
+  if p_by_admin then
+    if exists (select 1 from public.artists where user_id = p_user) then return 'Ce compte est lié à une fiche artiste. Supprime d''abord la fiche dans Artistes, puis le compte ici.'; end if;
+  else
+    -- un compte suspendu ou banni ne s'efface pas tout seul : il pourrait se réinscrire avec le même e-mail
+    if pr.blocked then return 'Ce compte est suspendu. Écris à l''équipe VibeStore.'; end if;
+    if pr.role = 'artist' then return 'Ton compte artiste est lié à un contrat et à des titres en vente : écris à l''équipe pour le fermer.'; end if;
+  end if;
+  if exists (select 1 from public.contests where owner_id = p_user and status in ('live','pending')) then
+    return case when p_by_admin then 'Cette personne a un concours en cours. Termine ou supprime ce concours avant.' else 'Tu as un concours en cours. Termine-le avant de supprimer ton compte.' end; end if;
+  if exists (select 1 from public.events where owner_id = p_user and status in ('live','pending')) then
+    return case when p_by_admin then 'Cette personne a un événement en ligne. Termine ou supprime cet événement avant.' else 'Tu as un événement en ligne. Termine-le avant de supprimer ton compte.' end; end if;
+  w := public._wallet(p_user); v_money := (w->>'available')::bigint;
+  if (w->>'pending')::bigint > 0 then return case when p_by_admin then 'Un retrait est en attente. Traite-le avant.' else 'Tu as un retrait en cours. Attends qu''il soit traité.' end; end if;
+  if v_money > 0 then return case when p_by_admin then 'Il reste ' || v_money || ' FCFA à verser à cette personne. Règle-les avant.'
+    else 'Il te reste ' || v_money || ' FCFA dans ton portefeuille. Retire-les, ou écris à l''équipe si le montant est sous le minimum.' end; end if;
+  return '';
+end $$;
+revoke execute on function public._account_block(uuid, boolean) from public, anon, authenticated;
+
+create or replace function public._anonymize(p_user uuid, p_by_admin boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare why text;
+begin
+  perform 1 from public.profiles where id = p_user for update;
+  why := public._account_block(p_user, p_by_admin);
+  if why <> '' then raise exception '%', why; end if;
+  delete from public.likes where user_id = p_user;
+  delete from public.push_subscriptions where user_id = p_user;
+  delete from public.clip_comment_reports where user_id = p_user;
+  delete from public.clip_comments where user_id = p_user;
+  delete from public.contests where owner_id = p_user and status in ('draft','rejected') and not exists (select 1 from public.contest_votes v where v.contest_id = contests.id);
+  delete from public.events where owner_id = p_user and status in ('draft','rejected') and not exists (select 1 from public.tickets t where t.event_id = events.id);
+  update public.contest_private set payout_number = '' where contest_id in (select id from public.contests where owner_id = p_user);
+  update public.event_private set payout_number = '' where event_id in (select id from public.events where owner_id = p_user);
+  update public.profiles set name = 'Compte supprimé', email = null, city = '', blocked = true,
+    blocked_reason = case when p_by_admin then 'Supprimé par l''équipe' else 'Supprimé à la demande de la personne' end where id = p_user;
+end $$;
+revoke execute on function public._anonymize(uuid, boolean) from public, anon, authenticated;
+
+create or replace function public.anonymize_account(p_user uuid) returns void
+language sql security definer set search_path = public as $$ select public._anonymize(p_user, false) $$;
+revoke execute on function public.anonymize_account(uuid) from public, anon, authenticated;
+grant execute on function public.anonymize_account(uuid) to service_role;
+create or replace function public.admin_anonymize_account(p_user uuid) returns void
+language sql security definer set search_path = public as $$ select public._anonymize(p_user, true) $$;
+revoke execute on function public.admin_anonymize_account(uuid) from public, anon, authenticated;
+grant execute on function public.admin_anonymize_account(uuid) to service_role;
+drop function if exists public._account_block(uuid);
