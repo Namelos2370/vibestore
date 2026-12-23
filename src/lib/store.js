@@ -383,6 +383,7 @@ export const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).p
 /* ======================= Mode Supabase ======================= */
 const ms = (v) => (v ? new Date(v).getTime() : Date.now())
 const frError = (m = '') => {
+  if (/contest_candidates_bib_uq/i.test(m)) return 'Ce numéro de dossard est déjà attribué.'
   if (/already registered|already been registered/i.test(m)) return 'Un compte existe déjà avec cet email.'
   if (/invalid login/i.test(m)) return 'Email ou mot de passe incorrect.'
   if (/not confirmed/i.test(m)) return 'Confirme d’abord ton email avec le lien reçu par mail.'
@@ -493,7 +494,7 @@ export function refresh() {
       next.clipCampaigns = (cc.data || []).map((r) => ({ id: r.id, label: r.label, amount: r.amount, note: r.note, at: ms(r.created_at) }))
       next.clipEarnings = (ce.data || []).map((r) => ({ id: r.id, campaignId: r.campaign_id, artistId: r.artist_id, trackId: r.track_id, title: r.title, views: r.views, viewsTotal: r.views_total, commissionPct: Number(r.commission_pct), gross: r.amount_gross, amount: r.amount_artist, at: ms(r.created_at) }))
       next.contests = (ct.data || []).map(mapContest)
-      next.candidates = (cd.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, name: r.name, bio: r.bio || '', photoPath: r.photo_path || '', position: r.position || 0, disqualified: !!r.disqualified, photos: r.photos || [] }))
+      next.candidates = (cd.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, name: r.name, bio: r.bio || '', photoPath: r.photo_path || '', position: r.position || 0, bib: r.bib || 0, disqualified: !!r.disqualified, photos: r.photos || [] }))
       next.contestVotes = (cv.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, candidateId: r.candidate_id, userId: r.user_id, qty: r.qty, amount: r.amount, commissionPct: Number(r.commission_pct), method: r.method, status: r.status, at: ms(r.created_at) }))
       next.contestPrivate = Object.fromEntries((cp.data || []).map((r) => [r.contest_id, { payoutMethod: r.payout_method, payoutNumber: r.payout_number, commissionPct: r.commission_pct == null ? null : Number(r.commission_pct) }]))
       next.contestPayouts = (cy.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, amount: r.amount, method: r.method, note: r.note, at: ms(r.created_at) }))
@@ -1407,6 +1408,9 @@ export const votingOpen = (c) => c.status === 'live' && c.phase === 'voting'
 export const publicContests = (d) => (d.contests || []).filter((c) => c.status === 'live' || c.status === 'closed').sort((a, b) => (contestState(a) === 'closed') - (contestState(b) === 'closed') || (b.createdAt || 0) - (a.createdAt || 0))
 export const myContests = (d, user) => (user ? (d.contests || []).filter((c) => c.ownerId === user.id) : [])
 const byPos = (a, b) => (a.position || 0) - (b.position || 0)
+/** Dossard affiché : celui choisi par l'organisateur, sinon l'ordre d'arrivée. */
+export const candBib = (x) => x.bib || (x.position || 0) + 1
+export const nextBib = (d, contestId) => Math.max(0, ...contestCandidatesAll(d, contestId).map(candBib)) + 1
 /** Candidats en lice (les disqualifiés n'apparaissent plus ni sur la page de vote ni au classement). */
 export const contestCandidates = (d, id) => (d.candidates || []).filter((x) => x.contestId === id && !x.disqualified).sort(byPos)
 /** Tous les candidats, disqualifiés compris (vue de l'organisateur). */
@@ -1512,6 +1516,14 @@ export async function saveCandidate(user, contestId, f) {
   if (name.length < 2) throw new Error('Donne le nom du candidat.')
   const id = f.id || (REMOTE ? crypto.randomUUID() : uid('cd-'))
   const row = { id, contest_id: contestId, name, bio: (f.bio || '').trim() }
+  const rawBib = String(f.bib ?? '').trim()
+  let bib = null
+  if (rawBib) {
+    bib = Number(rawBib)
+    if (!Number.isInteger(bib) || bib < 1 || bib > 9999) throw new Error('Le dossard doit être un nombre entre 1 et 9999.')
+    if (contestCandidatesAll(db, contestId).some((x) => x.id !== id && candBib(x) === bib)) throw new Error('Ce numéro de dossard est déjà attribué.')
+  }
+  if (bib && candidatesEditable(db, c)) row.bib = bib
   if (f.photo) row.photo_path = await uploadContestImage(f.photo, id)
   // Photos supplémentaires : celles qu'on garde + les nouvelles (4 au maximum)
   const photos = Array.isArray(f.photos) ? [...f.photos] : (db.candidates.find((x) => x.id === id)?.photos || [])
@@ -1520,17 +1532,17 @@ export async function saveCandidate(user, contestId, f) {
   row.photos = photos
   if (REMOTE && editOnly) {
     must(await supabase.rpc('organizer_set_candidate_photos', { p_id: id, p_photos: photos }))
-    must(await supabase.rpc('organizer_edit_candidate', { p_id: id, p_name: name, p_bio: row.bio, p_photo: row.photo_path || null }))
+    must(await supabase.rpc('organizer_edit_candidate', { p_id: id, p_name: name, p_bio: row.bio, p_photo: row.photo_path || null, p_bib: null }))
     return refresh()
   }
   if (REMOTE) {
     if (f.id) { const { id: _i, contest_id: _c, ...rest } = row; must(await supabase.from('contest_candidates').update(rest).eq('id', id).select()) }
-    else must(await supabase.from('contest_candidates').insert({ ...row, position: contestCandidatesAll(db, contestId).length }).select())
+    else must(await supabase.from('contest_candidates').insert({ ...row, ...(row.bib ? {} : { bib: nextBib(db, contestId) }), position: contestCandidatesAll(db, contestId).length }).select())
     return refresh()
   }
   const ex = db.candidates.find((x) => x.id === id)
-  if (ex) Object.assign(ex, { name, bio: row.bio, photos }, row.photo_path ? { photoPath: row.photo_path } : {})
-  else db.candidates.push({ id, contestId, name, bio: row.bio, photoPath: row.photo_path || '', photos, position: contestCandidatesAll(db, contestId).length })
+  if (ex) Object.assign(ex, { name, bio: row.bio, photos }, row.photo_path ? { photoPath: row.photo_path } : {}, row.bib ? { bib: row.bib } : {})
+  else db.candidates.push({ id, contestId, name, bio: row.bio, photoPath: row.photo_path || '', photos, position: contestCandidatesAll(db, contestId).length, bib: row.bib || nextBib(db, contestId) })
   save()
 }
 export async function deleteCandidate(user, id) {
@@ -1696,7 +1708,7 @@ export async function reviewApplication(user, id, accept) {
   if (accept && !candidatesEditable(db, c) && user.role !== 'admin') throw new Error('Les inscriptions sont terminées : on ne peut plus ajouter de candidat.')
   if (REMOTE) { must(await supabase.rpc('review_application', { p_app: id, p_accept: !!accept })); return refresh() }
   a.status = accept ? 'accepted' : 'rejected'
-  if (accept) db.candidates.push({ id: uid('cd-'), contestId: a.contestId, name: a.name, bio: a.bio, photoPath: a.photoPath, position: contestCandidatesAll(db, a.contestId).length })
+  if (accept) db.candidates.push({ id: uid('cd-'), contestId: a.contestId, name: a.name, bio: a.bio, photoPath: a.photoPath, position: contestCandidatesAll(db, a.contestId).length, bib: nextBib(db, a.contestId) })
   save()
 }
 

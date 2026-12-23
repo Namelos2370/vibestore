@@ -2,7 +2,7 @@ import Assistant from '../components/Assistant'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
-import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, reviewApplication, contestResults, contestMoney, createContest, updateContest, setContestPhase, deleteContest, saveCandidate, deleteCandidate, fcfa, MIN_VOTE_PRICE, CONTEST_PHASES, candidateVotes, contestCandidatesAll, MAX_CAND_PHOTOS, candidateMoney, candidateEditableInfo, setCandidateDisqualified, moveCandidate } from '../lib/store'
+import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, reviewApplication, contestResults, contestMoney, createContest, updateContest, setContestPhase, deleteContest, saveCandidate, deleteCandidate, fcfa, MIN_VOTE_PRICE, CONTEST_PHASES, candidateVotes, contestCandidatesAll, MAX_CAND_PHOTOS, candidateMoney, candidateEditableInfo, setCandidateDisqualified, moveCandidate, candBib, nextBib } from '../lib/store'
 import { Empty } from '../components/ui'
 import { Pic, stateLabel } from '../components/contest'
 
@@ -13,7 +13,7 @@ function Candidates({ c, locked }) {
   const list = contestCandidatesAll(db, c.id)
   const inLice = list.filter((x) => !x.disqualified).length
   const canEditInfo = candidateEditableInfo(c)
-  const EMPTY = { id: '', name: '', bio: '', photo: null, photos: [], morePhotos: [] }
+  const EMPTY = { id: '', name: '', bio: '', bib: '', photo: null, photos: [], morePhotos: [] }
   const [f, setF] = useState(EMPTY)
   const [err, setErr] = useState('')
   const [copied, setCopied] = useState('')
@@ -36,7 +36,7 @@ function Candidates({ c, locked }) {
           const mon = candidateMoney(db, x.id)
           return (
             <li key={x.id} className={'citem cmanage' + (x.disqualified ? ' off' : '')}>
-              <span className="cnum" aria-label={`Numéro ${i + 1}`}>N° {i + 1}</span>
+              <span className="cnum" aria-label={`Dossard ${candBib(x)}`}>N° {candBib(x)}</span>
               <Pic path={x.photoPath} name={x.name} />
               <div className="cinfo">
                 <b>{x.name}{x.disqualified && <span className="cstate"> Disqualifié</span>}</b>
@@ -46,7 +46,7 @@ function Candidates({ c, locked }) {
               <div className="cacts">
                 {!locked && i > 0 && <button className="btn small ghost" type="button" aria-label={`Monter ${x.name}`} onClick={run(() => moveCandidate(user, x.id, -1))}>Monter</button>}
                 {!locked && i < list.length - 1 && <button className="btn small ghost" type="button" aria-label={`Descendre ${x.name}`} onClick={run(() => moveCandidate(user, x.id, 1))}>Descendre</button>}
-                {canEditInfo && <button className="btn small ghost" type="button" onClick={() => { setF({ id: x.id, name: x.name, bio: x.bio, photo: null, photos: x.photos || [], morePhotos: [] }); document.getElementById('cname')?.scrollIntoView({ block: 'center' }) }}>Modifier</button>}
+                {canEditInfo && <button className="btn small ghost" type="button" onClick={() => { setF({ id: x.id, name: x.name, bio: x.bio, bib: String(candBib(x)), photo: null, photos: x.photos || [], morePhotos: [] }); document.getElementById('cname')?.scrollIntoView({ block: 'center' }) }}>Modifier</button>}
                 {!locked && <button className="btn small ghost danger" type="button" onClick={() => window.confirm(`Retirer ${x.name} ?`) && run(() => deleteCandidate(user, x.id))()}>Retirer</button>}
                 {locked && canEditInfo && c.phase !== 'ended' && (x.disqualified
                   ? <button className="btn small ghost" type="button" onClick={run(() => setCandidateDisqualified(user, x.id, false))}>Réintégrer</button>
@@ -60,12 +60,13 @@ function Candidates({ c, locked }) {
           )
         })}</ul>
       ) : <Empty>Aucun candidat. Ajoute au moins 2 candidats.</Empty>}
-      {locked && !editing && <p className="muted small">Les inscriptions sont terminées : la liste et les numéros sont figés. Tu peux encore corriger la fiche d’un candidat ou le disqualifier en cas de triche.</p>}
+      {locked && !editing && <p className="muted small">Les inscriptions sont terminées : la liste et les dossards sont figés. Tu peux encore corriger la fiche d’un candidat ou le disqualifier en cas de triche.</p>}
       {(!locked || editing) && (
         <form onSubmit={add}>
           <h3>{editing ? 'Modifier le candidat' : 'Ajouter un candidat'}</h3>
           <div className="row wrap">
             <label className="field grow"><span>Nom</span><input id="cname" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+            {!locked && <label className="field"><span>Dossard (N°)</span><input id="cbib" type="number" inputMode="numeric" min="1" max="9999" style={{ maxWidth: 110 }} value={f.bib} placeholder={`Auto : ${nextBib(db, c.id)}`} onChange={(e) => setF({ ...f, bib: e.target.value })} /></label>}
             <label className="field grow2"><span>Courte présentation (facultatif)</span><input id="cbio" value={f.bio} onChange={(e) => setF({ ...f, bio: e.target.value })} /></label>
           </div>
           <label className="field"><span>Photo (facultatif)</span><input id="cphoto" type="file" accept="image/*" onChange={(e) => setF({ ...f, photo: e.target.files?.[0] || null })} /></label>

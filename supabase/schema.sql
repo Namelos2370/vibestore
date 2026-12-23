@@ -2029,3 +2029,50 @@ create trigger events_auto_notify after insert or update of status on public.eve
 -- insert into public.private_config (key, value) values ('push_hook_secret', 'TON_SECRET') on conflict (key) do update set value = excluded.value;
 -- insert into public.private_config (key, value) values ('site_url', 'https://www.vibestore-distr.store') on conflict (key) do update set value = excluded.value;
 -- ============================================================
+
+-- ============================================================
+-- v1.26 : dossard des candidats (numéro choisi par l'organisateur, unique dans le concours)
+-- ============================================================
+alter table public.contest_candidates add column if not exists bib integer check (bib is null or bib between 1 and 9999);
+with r as (
+  select c.id, row_number() over (partition by c.contest_id order by c.position, c.created_at)
+         + coalesce((select max(x.bib) from public.contest_candidates x where x.contest_id = c.contest_id), 0) as n
+  from public.contest_candidates c where c.bib is null
+)
+update public.contest_candidates c set bib = least(r.n, 9999) from r where c.id = r.id;
+create unique index if not exists contest_candidates_bib_uq on public.contest_candidates (contest_id, bib) where bib is not null;
+
+-- Sans numéro choisi, le suivant est attribué automatiquement.
+create or replace function public._candidate_bib_default() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.bib is null then
+    select coalesce(max(bib), 0) + 1 into new.bib from public.contest_candidates where contest_id = new.contest_id;
+  end if;
+  return new;
+end $$;
+drop trigger if exists candidate_bib_default on public.contest_candidates;
+create trigger candidate_bib_default before insert on public.contest_candidates for each row execute function public._candidate_bib_default();
+
+-- Correction d'une fiche (y compris pendant les votes) : le dossard ne change qu'avant l'ouverture des votes.
+drop function if exists public.organizer_edit_candidate(uuid, text, text, text);
+create or replace function public.organizer_edit_candidate(p_id uuid, p_name text, p_bio text, p_photo text default null, p_bib integer default null) returns void
+language plpgsql security definer set search_path = public as $$
+declare k public.contest_candidates; c public.contests;
+begin
+  select * into k from public.contest_candidates where id = p_id;
+  if not found then raise exception 'Candidat introuvable.'; end if;
+  select * into c from public.contests where id = k.contest_id;
+  if not (public.contest_owner(k.contest_id) or public.is_admin()) then raise exception 'Ce concours n''est pas à toi.'; end if;
+  if c.phase = 'ended' then raise exception 'Le concours est terminé.'; end if;
+  if length(trim(coalesce(p_name, ''))) < 2 then raise exception 'Donne le nom du candidat.'; end if;
+  if p_bib is not null and (p_bib < 1 or p_bib > 9999) then raise exception 'Le dossard doit être un nombre entre 1 et 9999.'; end if;
+  begin
+    update public.contest_candidates
+       set name = trim(p_name), bio = trim(coalesce(p_bio, '')), photo_path = coalesce(p_photo, photo_path),
+           bib = case when p_bib is not null and (c.phase = 'registration' or c.status in ('draft','rejected')) then p_bib else bib end
+     where id = p_id;
+  exception when unique_violation then raise exception 'Ce numéro de dossard est déjà attribué.';
+  end;
+end $$;
+grant execute on function public.organizer_edit_candidate(uuid, text, text, text, integer) to authenticated;

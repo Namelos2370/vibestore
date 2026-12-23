@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
-import { useDb, useUser, contestsOn, contestCandidates, contestState, votingOpen, registrationOpen, submitApplication, contestResults, rankingVisible, castVotes, payVotes, livePayments, fcfa, VOTE_PACKS } from '../lib/store'
+import { useDb, useUser, contestsOn, contestCandidates, contestState, votingOpen, registrationOpen, submitApplication, contestResults, rankingVisible, castVotes, payVotes, livePayments, fcfa, VOTE_PACKS, candBib } from '../lib/store'
 import { Empty } from '../components/ui'
 import Mascot, { PageHead } from '../components/Mascot'
 import { Pic, stateLabel, fmtDate } from '../components/contest'
@@ -45,7 +45,7 @@ function VotePanel({ c, cand, onClose }) {
   }
   return (
     <section className="panel votepanel" aria-label={`Voter pour ${cand.name}`}>
-      <div className="vphead"><Pic path={cand.photoPath} name={cand.name} className="cpic" /><div><h2>Voter pour {cand.name}</h2><span className="muted small">{fcfa(c.votePrice)} le vote</span></div></div>
+      <div className="vphead"><Pic path={cand.photoPath} name={cand.name} className="cpic" /><div><h2>Voter pour {cand.name}</h2><span className="muted small">Dossard N° {candBib(cand)} · {fcfa(c.votePrice)} le vote</span></div></div>
       {done ? (
         <div className="votedone">
           <Confetti />
@@ -125,6 +125,7 @@ export default function ContestPage() {
   usePageMeta({ title: c ? c.title : 'Concours', description: c ? (c.description || `Vote pour ton candidat : ${c.title}.`).slice(0, 150) : 'Concours', noindex: !c })
   const [pick, setPick] = useState(null)
   const [copied, setCopied] = useState(false)
+  const [q, setQ] = useState('')
   if (!contestsOn(db)) return <Empty>Les concours ouvrent bientôt.</Empty>
   if (!c) return <Empty>Concours introuvable. <Link to="/concours">Voir les concours</Link></Empty>
   const st = contestState(c)
@@ -136,7 +137,9 @@ export default function ContestPage() {
   async function share() {
     try { if (navigator.share) await navigator.share({ title: c.title, url }); else { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000) } } catch { /* annulé */ }
   }
-  const order = show ? r.list : [...r.list].sort((a, b) => a.position - b.position)
+  const sorted = show ? r.list : [...r.list].sort((a, b) => a.position - b.position)
+  const qq = q.trim().toLowerCase().replace(/^n[°o]?\s*/, '')
+  const order = qq ? sorted.filter((x) => x.name.toLowerCase().includes(qq) || String(candBib(x)) === qq) : sorted
   return (
     <>
       <Link to="/concours" className="muted small">← Tous les concours</Link>
@@ -154,13 +157,15 @@ export default function ContestPage() {
 
       <h2>{st === 'closed' || st === 'results' ? 'Résultats' : show ? 'Classement' : 'Candidats'}</h2>
       {!show && st !== 'closed' && <p className="muted small">Le classement est caché par l’organisateur jusqu’à la fin des votes.</p>}
+      {r.list.length > 5 && <label className="field"><span>Chercher un candidat ou un dossard</span><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nom ou numéro" /></label>}
+      {qq && order.length === 0 && <p className="muted small">Aucun candidat ne correspond.</p>}
       <ul className="clist">
         {order.map((x) => (
           <li key={x.id} className="citem">
             <span className="crank" aria-hidden="true">{show ? x.rank : ''}</span>
             <Link to={`/concours/${c.id}/candidat/${x.id}`} aria-label={`Voir la présentation de ${x.name}`}><Pic path={x.photoPath} name={x.name} /></Link>
             <div className="cinfo">
-              <b><Link to={`/concours/${c.id}/candidat/${x.id}`}>{x.name}</Link>{(st === 'closed' || st === 'results') && x.rank === 1 && r.total > 0 ? ' · Gagnant' : ''}</b>
+              <b><span className="cnum">N° {candBib(x)}</span> <Link to={`/concours/${c.id}/candidat/${x.id}`}>{x.name}</Link>{(st === 'closed' || st === 'results') && x.rank === 1 && r.total > 0 ? ' · Gagnant' : ''}</b>
               {x.bio && <span className="muted small">{x.bio}</span>}
               {show && <div className="bar" role="img" aria-label={`${x.votes} votes, ${x.pct} %`}><i style={{ width: `${x.pct}%` }} /></div>}
               {show && <span className="small">{x.votes.toLocaleString('fr-FR')} vote{x.votes > 1 ? 's' : ''} · {x.pct} %</span>}
@@ -222,6 +227,7 @@ export function CandidatePage() {
         <div>
           <span className={'cstate ' + st}>{stateLabel(c, st)}</span>
           <h1 className="h1">{x.name}</h1>
+          <p className="muted small">Dossard N° {candBib(x)}</p>
           {done && x.rank === 1 && r.total > 0 && <p className="ok">Gagnant du concours</p>}
           {show && <p className="muted">{x.votes.toLocaleString('fr-FR')} vote{x.votes > 1 ? 's' : ''} · {x.pct} % · {x.rank}{x.rank === 1 ? 'er' : 'e'} sur {r.list.length}</p>}
         </div>
