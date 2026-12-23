@@ -12,7 +12,7 @@ export const SITE = {
   contactEmail: env.VITE_CONTACT_EMAIL || 'contactvibstore237@gmail.com',
   contactWhatsapp: (env.VITE_CONTACT_WHATSAPP || '').replace(/\D/g, ''), // ex. 237670000000
   rccm: env.VITE_RCCM || 'CM-NSI-02-2025-A10-01595',
-  niu: env.VITE_NIU || '',
+  niu: env.VITE_NIU || 'P070217141505W',
   address: env.VITE_ADDRESS || 'Yaoundé, Cameroun',
   legalVersion: '23 décembre 2026',
   ogImage: '/og-image.jpg',
