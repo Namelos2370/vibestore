@@ -2495,3 +2495,37 @@ language sql security definer set search_path = public as $$ select public._anon
 revoke execute on function public.admin_anonymize_account(uuid) from public, anon, authenticated;
 grant execute on function public.admin_anonymize_account(uuid) to service_role;
 drop function if exists public._account_block(uuid);
+
+-- ============================================================
+-- v1.32 : sauvegarde des données téléchargée depuis l'admin
+-- ============================================================
+-- Tables sauvegardées : toutes, sauf les secrets du serveur, les abonnements push et le journal des erreurs.
+create or replace function public.admin_backup_tables() returns table (name text, n bigint)
+language plpgsql stable security definer set search_path = public as $$
+declare t text;
+begin
+  if not public.is_admin() then raise exception 'Réservé à l''équipe VibeStore.'; end if;
+  for t in select tablename::text from pg_tables where schemaname = 'public'
+    and tablename not in ('private_config','push_subscriptions','app_errors') order by 1 loop
+    name := t; execute format('select count(*) from public.%I', t) into n; return next;
+  end loop;
+end $$;
+revoke execute on function public.admin_backup_tables() from public, anon;
+grant execute on function public.admin_backup_tables() to authenticated;
+
+create or replace function public.admin_backup_rows(p_table text, p_offset integer default 0, p_limit integer default 1000) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare v_order text; r jsonb;
+begin
+  if not public.is_admin() then raise exception 'Réservé à l''équipe VibeStore.'; end if;
+  if p_table in ('private_config','push_subscriptions','app_errors') or not exists (select 1 from pg_tables where schemaname = 'public' and tablename = p_table) then raise exception 'Table inconnue.'; end if;
+  -- tri par clé primaire : aucune ligne oubliée ni répétée d'une page à l'autre
+  select string_agg(format('t.%I', a.attname), ', ' order by array_position(i.indkey::int[], a.attnum::int)) into v_order
+    from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey)
+    where i.indrelid = format('public.%I', p_table)::regclass and i.indisprimary;
+  execute format('select coalesce(jsonb_agg(to_jsonb(x)), ''[]''::jsonb) from (select * from public.%I t order by %s offset $1 limit $2) x', p_table, coalesce(v_order, 't.ctid'))
+    into r using greatest(0, p_offset), least(2000, greatest(1, p_limit));
+  return r;
+end $$;
+revoke execute on function public.admin_backup_rows(text, integer, integer) from public, anon;
+grant execute on function public.admin_backup_rows(text, integer, integer) to authenticated;

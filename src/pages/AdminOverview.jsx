@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { catalog, fcfa, likeCount, currentCommission, livePayments, isClip, purchaseMedia } from '../lib/store'
 import MediaStats from '../components/MediaStats'
 import SiteErrors from '../components/SiteErrors'
+import BackupCard from '../components/BackupCard'
 import { Icon, Verified } from '../components/Icon'
 
 const DAY = 86400000
@@ -182,6 +183,7 @@ export default function AdminOverview({ db, go, admin }) {
           {v.trackRows.length ? <ol className="rank">{v.trackRows.map((r) => <li key={r.t.id}><b>{r.t.title}</b><span>{artistOf(r.t.artistId)} · {r.t.plays || 0} écoutes · {r.likes} j’aime · {r.sales} vente(s)</span></li>)}</ol> : <p className="muted">Pas encore de titre.</p>}
         </section>
       </div>
+      <BackupCard admin={admin} />
     </>
   )
 }

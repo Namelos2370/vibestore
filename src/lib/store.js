@@ -905,6 +905,33 @@ export async function deleteMember(admin, id) {
   if (db.events.some((e) => e.ownerId === id && ['live', 'pending'].includes(e.status))) throw new Error('Cette personne a un événement en ligne. Termine ou supprime cet événement avant.')
   db.users = db.users.filter((u) => u.id !== id); save()
 }
+/* ---------- Sauvegarde (admin) ---------- */
+/** Lit toutes les tables, page par page, et vérifie qu'aucune ligne ne manque. */
+export async function makeBackup(admin, onStep = () => {}) {
+  requireAdmin(admin)
+  if (!REMOTE) return { rows: 0, data: { site: 'VibeStore', demo: true } }
+  const call = async (fn, args) => {
+    const { data, error } = await supabase.rpc(fn, args)
+    if (error) throw new Error(/could not find|does not exist/i.test(error.message) ? 'Lance d’abord le fichier SQL v1.32 dans Supabase.' : /fetch|network/i.test(error.message) ? 'Connexion interrompue : la sauvegarde n’est pas complète. Recommence.' : frError(error.message))
+    return data
+  }
+  const list = await call('admin_backup_tables')
+  const tables = {}
+  let rows = 0
+  for (const [i, t] of list.entries()) {
+    onStep(i + 1, list.length)
+    const all = []
+    for (;;) {
+      const part = await call('admin_backup_rows', { p_table: t.name, p_offset: all.length, p_limit: 1000 })
+      all.push(...part)
+      if (part.length < 1000) break
+    }
+    // des lignes peuvent s'ajouter pendant la lecture, mais il ne doit pas en manquer
+    if (all.length < Number(t.n)) throw new Error('La sauvegarde est incomplète (des données ont changé pendant la lecture). Recommence.')
+    tables[t.name] = all; rows += all.length
+  }
+  return { rows, data: { site: 'VibeStore', format: 1, createdAt: new Date().toISOString(), counts: Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, v.length])), tables } }
+}
 /* ---------- Journal des erreurs (admin) ---------- */
 export async function loadSiteErrors(admin) {
   requireAdmin(admin)
