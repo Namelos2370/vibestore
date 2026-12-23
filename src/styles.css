@@ -867,3 +867,28 @@ h1, .h1, h2, .brand { font-weight: 700; }
 .mbadge.ok{background:#e3f4ec;color:#19734a}
 .mbadge.warn{background:#fff1cc;color:#8a5a00}
 .mem .mactions{flex-direction:column;align-self:start}
+
+/* Tableau de bord de l'organisateur */
+.dashactions{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 6px}
+.dashwelcome{display:flex;gap:14px;align-items:center}
+.dashwelcome h2{margin-bottom:6px}
+.okpi.link{text-decoration:none;color:inherit}
+.okpi.link:hover{border-color:var(--violet)}
+.todo2,.dlist,.activity{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.todo2 li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface);border-left:4px solid var(--line)}
+.todo2 li.act{border-left-color:var(--violet)}
+.todo2 li.bad{border-left-color:#c0392b;background:#fff5f4}
+.todo2 li.info{border-left-color:#19734a}
+.todo2 li div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.todo2 li span{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.dlist li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.dmain{display:flex;flex-direction:column;gap:4px;min-width:0}
+.dmain b{font:700 16px var(--display);overflow-wrap:anywhere}
+.dnums{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px;margin-top:2px}
+.dnums i{font-style:normal;color:var(--ink)}
+.dnums i.due{color:#9a6a00;font-weight:600}
+.activity li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.activity li:last-child{border-bottom:0}
+.activity li div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.activity .aright{text-align:right;align-items:flex-end}
+.dashactions .btn{flex:1 1 150px;padding:11px 14px}

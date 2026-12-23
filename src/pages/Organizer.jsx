@@ -284,6 +284,7 @@ export default function Organizer() {
   return (
     <>
       <h1 className="h1">Espace organisateur</h1>
+      <Link className="muted small" to="/tableau-de-bord">← Tableau de bord</Link>
       <p className="muted">Création gratuite.</p>
       {creating && <Assistant tip="org-c-new">Pas de dates à fixer. Ajoute une belle photo de couverture, une description et un règlement clair (conditions, récompenses), puis choisis le prix du vote.</Assistant>}
       {!creating && !c && mine.length === 0 && <Assistant tip="org-c-first">Bienvenue ! Crée ton premier concours en 2 minutes : titre, description, règlement et prix du vote. Il est publié tout de suite, puis tu le pilotes phase par phase.</Assistant>}

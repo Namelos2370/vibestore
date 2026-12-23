@@ -23,6 +23,7 @@ const Organizer = lazy(() => import('./pages/Organizer'))
 const OrganizerEvents = lazy(() => import('./pages/OrganizerEvents'))
 const EventPage = lazy(() => import('./pages/EventPage'))
 const MyTickets = lazy(() => import('./pages/MyTickets'))
+const OrganizerDashboard = lazy(() => import('./pages/OrganizerDashboard'))
 const Wallet = lazy(() => import('./pages/Wallet'))
 import { Splash } from './components/BlueEnergy'
 import CookieBanner from './components/CookieBanner'
@@ -53,6 +54,7 @@ export default function App() {
             <Route path="concours/:id" element={<ContestPage />} />
             <Route path="concours/:id/inscription" element={<ContestApply />} />
             <Route path="concours/:id/candidat/:cid" element={<CandidatePage />} />
+            <Route path="tableau-de-bord" element={<OrganizerDashboard />} />
             <Route path="organisateur" element={<Suspense fallback={<div className="empty">Chargement…</div>}><Organizer /></Suspense>} />
             <Route path="sessions" element={<Sessions />} />
             <Route path="sortie/:id" element={<Release />} />

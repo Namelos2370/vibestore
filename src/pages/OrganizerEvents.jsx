@@ -190,6 +190,7 @@ export default function OrganizerEvents() {
   return (
     <>
       <h1 className="h1">Mes événements</h1>
+      <Link className="muted small" to="/tableau-de-bord">← Tableau de bord</Link>
       <p className="muted">Création gratuite.</p>
       {creating && <Assistant tip="org-e-new">Tu peux créer plusieurs types de billets (Standard, VIP…), chacun avec son prix (dès 500 FCFA, ou 0 pour un billet gratuit, limité à 2 par personne) et sa quantité. Il en faut au moins un.</Assistant>}
       {!creating && !e && mine.length === 0 && <Assistant tip="org-e-first">Bienvenue ! Crée ton premier événement : lieu, date et au moins un type de billet. Il est publié tout de suite et tu peux vendre dans la foulée.</Assistant>}

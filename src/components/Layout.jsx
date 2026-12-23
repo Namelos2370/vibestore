@@ -95,6 +95,7 @@ function Drawer({ open, onClose }) {
             <Row to="/bibliotheque">Ma musique</Row>
             <Row to="/notifications">Notifications</Row>
             {ticketsOn(db) && <Row to="/mes-billets">Mes billets</Row>}
+            {(contestsOn(db) || ticketsOn(db)) && <Row to="/tableau-de-bord">Tableau de bord</Row>}
             {contestsOn(db) && <Row to="/organisateur">Mes concours</Row>}
             {ticketsOn(db) && <Row to="/organisateur/evenements">Mes événements</Row>}
             {(db.contests.some((c) => c.ownerId === user.id) || db.events.some((e) => e.ownerId === user.id)) && <Row to="/portefeuille">Mon portefeuille</Row>}
