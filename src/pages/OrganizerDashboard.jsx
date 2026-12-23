@@ -93,14 +93,6 @@ export default function OrganizerDashboard() {
   })
   const last14 = series.reduce((t, x) => t + x.v, 0)
 
-  // Activité récente
-  const cTitle = (id) => contests.find((c) => c.id === id)?.title || ''
-  const eTitle = (id) => events.find((e) => e.id === id)?.title || ''
-  const recent = [
-    ...(db.contestVotes || []).filter((x) => mineC.has(x.contestId) && x.status === 'paid').map((x) => ({ id: 'v' + x.id, at: x.at, t: `${x.qty} vote${x.qty > 1 ? 's' : ''}`, d: cTitle(x.contestId), amount: x.amount })),
-    ...[...mineE].flatMap((id) => eventTickets(db, id)).map((x) => ({ id: 't' + x.id, at: x.at, t: x.price ? 'Billet vendu' : 'Billet gratuit réservé', d: eTitle(x.eventId), amount: x.price })),
-  ].sort((a, b) => b.at - a.at).slice(0, 8)
-
   const nothing = contests.length === 0 && events.length === 0
 
   return (
@@ -188,14 +180,6 @@ export default function OrganizerDashboard() {
         </section>
       )}
 
-      {recent.length > 0 && (
-        <section className="panel">
-          <h2>Activité récente</h2>
-          <ul className="activity">{recent.map((x) => (
-            <li key={x.id}><div><b>{x.t}</b><span className="muted small">{x.d}</span></div><div className="aright"><b>{x.amount ? '+ ' + fcfa(x.amount) : 'Gratuit'}</b><span className="muted small">{fmtDate(x.at)}</span></div></li>
-          ))}</ul>
-        </section>
-      )}
     </>
   )
 }

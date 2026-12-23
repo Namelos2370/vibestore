@@ -39,7 +39,7 @@ function VotePanel({ c, cand, onClose }) {
     setBusy(true)
     try {
       if (livePayments(db)) { setInfo('Valide le paiement sur ton téléphone (message ou code USSD de l’opérateur)…'); await payVotes(user, cand.id, n, chosen, phone) }
-      else { await new Promise((r) => setTimeout(r, 1000)); await castVotes(user, cand.id, n, chosen) }
+      else { await new Promise((r) => setTimeout(r, 1000)); await castVotes(user, cand.id, n, chosen, phone) }
       setDone(true); setInfo('')
     } catch (e) { setErr(e.message); setInfo('') } finally { setBusy(false) }
   }

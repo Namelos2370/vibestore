@@ -495,7 +495,7 @@ export function refresh() {
       next.clipEarnings = (ce.data || []).map((r) => ({ id: r.id, campaignId: r.campaign_id, artistId: r.artist_id, trackId: r.track_id, title: r.title, views: r.views, viewsTotal: r.views_total, commissionPct: Number(r.commission_pct), gross: r.amount_gross, amount: r.amount_artist, at: ms(r.created_at) }))
       next.contests = (ct.data || []).map(mapContest)
       next.candidates = (cd.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, name: r.name, bio: r.bio || '', photoPath: r.photo_path || '', position: r.position || 0, bib: r.bib || 0, disqualified: !!r.disqualified, photos: r.photos || [] }))
-      next.contestVotes = (cv.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, candidateId: r.candidate_id, userId: r.user_id, qty: r.qty, amount: r.amount, commissionPct: Number(r.commission_pct), method: r.method, status: r.status, at: ms(r.created_at) }))
+      next.contestVotes = (cv.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, candidateId: r.candidate_id, userId: r.user_id, qty: r.qty, amount: r.amount, commissionPct: Number(r.commission_pct), method: r.method, voterPhone: r.voter_phone || '', status: r.status, at: ms(r.created_at) }))
       next.contestPrivate = Object.fromEntries((cp.data || []).map((r) => [r.contest_id, { payoutMethod: r.payout_method, payoutNumber: r.payout_number, commissionPct: r.commission_pct == null ? null : Number(r.commission_pct) }]))
       next.contestPayouts = (cy.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, amount: r.amount, method: r.method, note: r.note, at: ms(r.created_at) }))
       next.applications = (ca.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, name: r.name, bio: r.bio || '', phone: r.phone, email: r.email || '', photoPath: r.photo_path || '', status: r.status, at: ms(r.created_at) }))
@@ -1466,6 +1466,12 @@ export function candidateMoney(d, candidateId) {
 }
 /** L'organisateur peut corriger la fiche d'un candidat tant que le concours n'est pas terminé. */
 export const candidateEditableInfo = (c) => (c.status === 'draft' || c.status === 'rejected') || (c.status === 'live' && c.phase !== 'ended')
+/** Historique des votes d'un candidat (du plus récent au plus ancien) avec le total avant et après chaque achat. */
+export function candidateVoteLog(d, candidateId) {
+  const asc = (d.contestVotes || []).filter((v) => v.candidateId === candidateId && v.status === 'paid').sort((a, b) => a.at - b.at)
+  let run = 0
+  return asc.map((v) => { const before = run; run += v.qty; return { id: v.id, at: v.at, qty: v.qty, amount: v.amount, before, after: run, phone: v.voterPhone || '', method: v.method } }).reverse()
+}
 export const candidateVotes = (d, candidateId) => (REMOTE ? d.tally?.[candidateId] || 0 : (d.contestVotes || []).filter((v) => v.candidateId === candidateId && v.status === 'paid').reduce((t, v) => t + v.qty, 0))
 /** Classement visible ? (l'organisateur et l'équipe le voient toujours) */
 export const rankingVisible = (d, c, user) => !!c && (c.showRanking || contestState(c) === 'closed' || contestState(c) === 'results' || (user && (user.role === 'admin' || user.id === c.ownerId)))
@@ -1660,10 +1666,10 @@ function voteChecks(user, candidateId, qty) {
 }
 export const livePaymentsVotes = livePayments
 /** Vote simulé (démonstration). */
-export async function castVotes(user, candidateId, qty, method) {
+export async function castVotes(user, candidateId, qty, method, phone = '') {
   const { n, c } = voteChecks(user, candidateId, qty)
   if (REMOTE) { must(await supabase.rpc('simulate_vote', { p_candidate: candidateId, p_qty: n, p_method: method || 'demo' })); return refresh() }
-  db.contestVotes.unshift({ id: uid('cv-'), contestId: c.id, candidateId, userId: user ? user.id : null, qty: n, amount: n * c.votePrice, commissionPct: contestCommission(db, c.id), method: method || 'demo', status: 'paid', at: Date.now() }); save()
+  db.contestVotes.unshift({ id: uid('cv-'), contestId: c.id, candidateId, userId: user ? user.id : null, qty: n, amount: n * c.votePrice, commissionPct: contestCommission(db, c.id), method: method || 'demo', voterPhone: String(phone || '').replace(/[\s+]/g, '').replace(/^237/, ''), status: 'paid', at: Date.now() }); save()
 }
 /** Vote avec paiement Mobile Money réel. */
 export async function payVotes(user, candidateId, qty, methodId, phone, onStatus = () => {}) {

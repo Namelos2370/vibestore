@@ -2,10 +2,39 @@ import Assistant from '../components/Assistant'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
-import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, reviewApplication, contestResults, contestMoney, createContest, updateContest, setContestPhase, deleteContest, saveCandidate, deleteCandidate, fcfa, MIN_VOTE_PRICE, CONTEST_PHASES, candidateVotes, contestCandidatesAll, MAX_CAND_PHOTOS, candidateMoney, candidateEditableInfo, setCandidateDisqualified, moveCandidate, candBib, nextBib } from '../lib/store'
+import { useDb, useUser, contestsOn, myContests, contestState, contestCandidates, contestApplications, candidatesEditable, registrationOpen, reviewApplication, contestResults, contestMoney, createContest, updateContest, setContestPhase, deleteContest, saveCandidate, deleteCandidate, fcfa, MIN_VOTE_PRICE, CONTEST_PHASES, candidateVotes, contestCandidatesAll, MAX_CAND_PHOTOS, candidateMoney, candidateEditableInfo, setCandidateDisqualified, moveCandidate, candBib, nextBib, candidateVoteLog } from '../lib/store'
 import { Empty } from '../components/ui'
 import { Pic, stateLabel } from '../components/contest'
 
+
+const fmtPhone = (p) => (p ? p.replace(/^(\d)(\d{2})(\d{2})(\d{2})(\d{2})$/, '$1 $2 $3 $4 $5') : 'Non communiqué')
+const dFull = (t) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
+const tFull = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+
+/** Historique complet des votes d'un candidat : quantité, total avant / après, date, heure et numéro utilisé. */
+function VoteLog({ x }) {
+  const db = useDb()
+  const log = candidateVoteLog(db, x.id)
+  return (
+    <div className="votelog">
+      <h4>Détail des votes de {x.name}</h4>
+      {log.length === 0 ? <p className="muted small">Aucun vote payé pour l’instant.</p> : (
+        <>
+          <p className="muted small">{log.length} paiement{log.length > 1 ? 's' : ''} · {log[0].after} vote{log[0].after > 1 ? 's' : ''} au total. Les numéros ne sont visibles que par toi et l’équipe VibeStore.</p>
+          <ul className="vlist">
+            {log.map((v) => (
+              <li key={v.id}>
+                <div className="vtop"><b>+ {v.qty} vote{v.qty > 1 ? 's' : ''}</b><b>{fcfa(v.amount)}</b></div>
+                <div className="vrow"><span>Avant</span><b>{v.before}</b><span className="varrow" aria-hidden="true">→</span><span>Après</span><b>{v.after}</b></div>
+                <div className="vmeta"><span>{dFull(v.at)} à {tFull(v.at)}</span><span>Numéro : <b>{fmtPhone(v.phone)}</b></span></div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  )
+}
 
 function Candidates({ c, locked }) {
   const db = useDb()
@@ -27,6 +56,7 @@ function Candidates({ c, locked }) {
   const copy = async (x) => { try { await navigator.clipboard.writeText(link(x)); setCopied(x.id); setTimeout(() => setCopied(''), 2000) } catch { /* copie refusée */ } }
   const wa = (x) => `https://wa.me/?text=${encodeURIComponent(`Vote pour ${x.name} au concours « ${c.title} » sur VibeStore : ${link(x)}`)}`
   const editing = !!f.id
+  const [logFor, setLogFor] = useState('')
   return (
     <section className="panel">
       <h2>Candidats ({inLice}{list.length !== inLice ? ` en lice sur ${list.length}` : ''})</h2>
@@ -51,11 +81,13 @@ function Candidates({ c, locked }) {
                 {locked && canEditInfo && c.phase !== 'ended' && (x.disqualified
                   ? <button className="btn small ghost" type="button" onClick={run(() => setCandidateDisqualified(user, x.id, false))}>Réintégrer</button>
                   : <button className="btn small ghost danger" type="button" onClick={() => window.confirm(`Disqualifier ${x.name} ? Il disparaît de la page de vote et du classement. Les votes déjà payés ne sont pas remboursés.`) && run(() => setCandidateDisqualified(user, x.id, true))()}>Disqualifier</button>)}
+                {showMoney && <button className="btn small ghost" type="button" aria-expanded={logFor === x.id} onClick={() => setLogFor(logFor === x.id ? '' : x.id)}>{logFor === x.id ? 'Masquer les votes' : 'Détail des votes'}</button>}
                 {c.status === 'live' && !x.disqualified && <>
                   <button className="btn small ghost" type="button" onClick={() => copy(x)}>{copied === x.id ? 'Lien copié' : 'Copier le lien'}</button>
                   <a className="btn small buy" href={wa(x)} target="_blank" rel="noopener noreferrer">WhatsApp</a>
                 </>}
               </div>
+              {logFor === x.id && <VoteLog x={x} />}
             </li>
           )
         })}</ul>
