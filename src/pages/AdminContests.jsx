@@ -4,7 +4,7 @@ import { useDb, setContestPhase, CONTEST_PHASES, contestState, contestCandidates
 import { Empty } from '../components/ui'
 import { stateLabel, fmtDate } from '../components/contest'
 
-function Row({ admin, c }) {
+export function Row({ admin, c }) {
   const db = useDb()
   const [open, setOpen] = useState(false)
   const [err, setErr] = useState('')

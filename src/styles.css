@@ -837,3 +837,33 @@ p { margin-block: 0 .9em; }
 .muted { line-height: 1.55; }
 .btn { border-radius: 12px; letter-spacing: .005em; }
 h1, .h1, h2, .brand { font-weight: 700; }
+
+/* Admin : tableau de bord des organisateurs */
+.okpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.okpi{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.okpi span{font-size:12px;color:var(--muted);font-weight:600}
+.okpi b{font:700 20px var(--display);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.okpi small{font-size:12px;color:var(--muted)}
+.okpi.good b{color:#19734a}
+.okpi.warn{border-color:#e0a82e88;background:#fff8e6}
+.okpi.warn b{color:#9a6a00}
+@media (min-width:720px){.okpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.todo{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.todo li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface2)}
+.orglist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.org{padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--surface);display:flex;flex-direction:column;gap:12px}
+.org.off{border-color:#c0392b55;background:var(--surface2)}
+.orghead{display:grid;grid-template-columns:42px minmax(0,1fr);gap:12px;align-items:center}
+.orgnums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.orgnums div{background:var(--surface2);border-radius:12px;padding:8px 10px;min-width:0}
+.orgnums span{display:block;font-size:11px;color:var(--muted);font-weight:600}
+.orgnums b{font:700 14px var(--display);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.orgnums b.due{color:#9a6a00}
+.orgacts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.mactions{display:inline-flex;gap:8px;flex-wrap:wrap}
+.orgdetail{border-top:1px solid var(--line);padding-top:12px}
+.orgdetail h4{margin:12px 0 8px;font:700 15px var(--display)}
+.mbadge.org{background:#e8f0ff;color:#1d4fb8}
+.mbadge.ok{background:#e3f4ec;color:#19734a}
+.mbadge.warn{background:#fff1cc;color:#8a5a00}
+.mem .mactions{flex-direction:column;align-self:start}

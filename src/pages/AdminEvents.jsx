@@ -4,7 +4,7 @@ import { useDb, eventState, eventTypes, eventMoney, eventCommission, approveEven
 import { Empty } from '../components/ui'
 import { evStateLabel, fmtDate, evPlace } from '../components/contest'
 
-function Row({ admin, e }) {
+export function Row({ admin, e }) {
   const db = useDb()
   const [open, setOpen] = useState(false)
   const [err, setErr] = useState('')

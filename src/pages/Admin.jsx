@@ -5,9 +5,10 @@ import { isClip, purchaseMedia, useDb, useUser, createArtist, setArtistVerified,
 import { Empty } from '../components/ui'
 import AdminContests from './AdminContests'
 import AdminEvents from './AdminEvents'
+import AdminOrganizers from './AdminOrganizers'
 import AdminWithdrawals from './AdminWithdrawals'
 import LyricsEditor from '../components/LyricsEditor'
-import { trackAudioUrl, announce, moderationComments, setCommentStatus, deleteComment } from '../lib/store'
+import { trackAudioUrl, announce, resendAnnouncement, moderationComments, setCommentStatus, deleteComment } from '../lib/store'
 import { mmss } from '../lib/store'
 
 const COLORS = ['#8B5CF6', '#22D3C5', '#F472B6', '#F59E0B', '#60A5FA']
@@ -337,6 +338,7 @@ function AnnounceForm({ admin }) {
         {db.notifications.map((n) => (
           <li key={n.id} className="row wrap mrow">
             <div className="tmeta grow"><b>{n.title}</b><span>{n.body ? n.body + ' · ' : ''}{new Date(n.at).toLocaleDateString('fr-FR')}</span></div>
+            <button className="btn small ghost" type="button" onClick={() => window.confirm('Relancer cette annonce ? Elle remonte en tête de la cloche et repart en notification sur les téléphones abonnés.') && (async () => { setErr(''); setOk(''); try { const r = await resendAnnouncement(admin, n.id); setOk(r && r.error ? 'Annonce remise en tête de la cloche. L’envoi sur les téléphones n’est pas configuré.' : `Annonce relancée. Envoyée à ${r.sent || 0} appareil(s).`) } catch (x) { setErr(x.message) } })()}>Relancer</button>
             <button className="btn small ghost danger" type="button" onClick={() => window.confirm('Supprimer cette annonce ? Elle disparaît de la cloche pour tout le monde.') && deleteNotification(admin, n.id).catch((x) => setErr(x.message))}>Supprimer</button>
           </li>
         ))}
@@ -440,8 +442,7 @@ const ADMIN_GROUPS = [
   { id: 'pilotage', label: 'Aperçu', tabs: [['apercu', 'Aperçu']] },
   { id: 'artistes', label: 'Artistes', tabs: [['artistes', 'Artistes']] },
   { id: 'catalogue', label: 'Catalogue', tabs: [['sons', 'Sons'], ['clips', 'Clips'], ['commentaires', 'Commentaires'], ['promos', 'Publicités']] },
-  { id: 'concours', label: 'Concours', tabs: [['concours', 'Concours']] },
-  { id: 'billetterie', label: 'Billetterie', tabs: [['billetterie', 'Billetterie']] },
+  { id: 'organisateurs', label: 'Organisateurs', tabs: [['organisateurs', 'Tableau de bord'], ['concours', 'Concours'], ['billetterie', 'Billetterie']] },
   { id: 'communaute', label: 'Membres', tabs: [['inscrits', 'Inscrits'], ['demandes', 'Demandes'], ['annonces', 'Annonces']] },
   { id: 'finances', label: 'Finances', tabs: [['ventes', 'Ventes'], ['retraits', 'Retraits'], ['reversements', 'Reversements']] },
   { id: 'reglages', label: 'Réglages', tabs: [['reglages', 'Réglages']] },
@@ -521,6 +522,7 @@ export default function Admin() {
         </>
       )}
 
+      {tab === 'organisateurs' && <AdminOrganizers admin={user} onGo={setTab} />}
       {tab === 'concours' && <AdminContests admin={user} />}
       {tab === 'billetterie' && <AdminEvents admin={user} />}
       {tab === 'inscrits' && <MembersTab db={db} admin={user} />}

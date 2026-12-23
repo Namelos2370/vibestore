@@ -2076,3 +2076,33 @@ begin
   end;
 end $$;
 grant execute on function public.organizer_edit_candidate(uuid, text, text, text, integer) to authenticated;
+-- ============================================================
+-- v1.27 : bannissement d'un compte, relance d'une annonce
+-- ============================================================
+alter table public.profiles add column if not exists banned boolean not null default false;
+
+-- Bannir (définitif, avec motif) ou lever le bannissement. Un bannissement suspend aussi le compte
+-- et retire de la vente les concours et événements de ce compte (les sommes dues restent visibles pour l'équipe).
+create or replace function public.admin_ban_member(p_user uuid, p_banned boolean, p_reason text default '') returns void
+language plpgsql security definer set search_path = public as $$
+declare r text := left(trim(coalesce(p_reason, '')), 200);
+begin
+  if not public.is_admin() then raise exception 'Action réservée à l''équipe VibeStore.'; end if;
+  if p_user = auth.uid() then raise exception 'Tu ne peux pas bannir ton propre compte.'; end if;
+  if exists (select 1 from public.profiles where id = p_user and role = 'admin') then raise exception 'Un compte équipe ne peut pas être banni.'; end if;
+  if not exists (select 1 from public.profiles where id = p_user) then raise exception 'Compte introuvable.'; end if;
+  if p_banned then
+    if r = '' then raise exception 'Indique le motif du bannissement.'; end if;
+    update public.profiles set banned = true, blocked = true, blocked_reason = r where id = p_user;
+    update public.contests set status = 'rejected', reject_reason = 'Compte banni : ' || r where owner_id = p_user and status in ('live', 'pending');
+    update public.events   set status = 'rejected', reject_reason = 'Compte banni : ' || r where owner_id = p_user and status in ('live', 'pending');
+  else
+    update public.profiles set banned = false, blocked = false, blocked_reason = '' where id = p_user;
+  end if;
+end $$;
+grant execute on function public.admin_ban_member(uuid, boolean, text) to authenticated;
+
+-- Relancer une annonce : l'équipe peut remettre sa date à jour (elle remonte en tête de la cloche).
+grant update on public.notifications to authenticated;
+drop policy if exists "notifications: maj admin" on public.notifications;
+create policy "notifications: maj admin" on public.notifications for update using (public.is_admin()) with check (public.is_admin());

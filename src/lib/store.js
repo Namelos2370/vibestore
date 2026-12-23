@@ -161,7 +161,7 @@ export function signIn(email, password) {
   if (REMOTE) return remoteSignIn(email, password)
   const u = db.users.find((x) => x.email === email.trim().toLowerCase() && x.password === password)
   if (!u) throw new Error('Email ou mot de passe incorrect.')
-  if (u.blocked) throw new Error('Ce compte est suspendu. Contacte l’équipe VibeStore.')
+  if (u.blocked) throw new Error(u.banned ? 'Ce compte a été banni de VibeStore.' : 'Ce compte est suspendu. Contacte l’équipe VibeStore.')
   if (u.role === 'artist') {
     const a = db.artists.find((x) => x.userId === u.id)
     if (a && a.account === 'invited') a.account = 'active' // première connexion : le compte devient actif
@@ -407,7 +407,7 @@ const mapSettings = (s) => ({
 })
 const mapProfile = (p, email) => ({
   id: p.id, email: p.email || email, name: p.name, role: p.role, artistStatus: p.role === 'artist' ? 'approved' : 'none',
-  createdAt: ms(p.created_at), trialEndsAt: ms(p.trial_ends_at), city: p.city || '', blocked: !!p.blocked, blockedReason: p.blocked_reason || '',
+  createdAt: ms(p.created_at), trialEndsAt: ms(p.trial_ends_at), city: p.city || '', blocked: !!p.blocked, banned: !!p.banned, blockedReason: p.blocked_reason || '',
 })
 
 /* Copie locale (sans réseau) : permet d'ouvrir « Ma musique » et d'écouter les sons enregistrés hors ligne. */
@@ -513,10 +513,10 @@ export function refresh() {
       next.likes = (lk.data || []).map((r) => ({ userId: session.user.id, trackId: r.track_id }))
       next.likeCounts = Object.fromEntries((lc.data || []).map((r) => [r.track_id, Number(r.n)]))
       me = pr.data ? mapProfile(pr.data, session.user.email) : null
-      if (me && me.blocked) { supabase.auth.signOut(); me = null; suspendedNotice = true }
+      if (me && me.blocked) { suspendedNotice = me.banned ? 'banned' : true; supabase.auth.signOut(); me = null }
       if (me && me.role === 'admin') {
-        const mb = await supabase.from('profiles').select('id,name,email,city,role,blocked,blocked_reason,created_at').order('created_at', { ascending: false }).limit(5000)
-        next.members = (mb.data || []).map((m) => ({ id: m.id, name: m.name, email: m.email, city: m.city || '', role: m.role, blocked: !!m.blocked, blockedReason: m.blocked_reason || '', createdAt: ms(m.created_at) }))
+        const mb = await supabase.from('profiles').select('id,name,email,city,role,blocked,banned,blocked_reason,created_at').order('created_at', { ascending: false }).limit(5000)
+        next.members = (mb.data || []).map((m) => ({ id: m.id, name: m.name, email: m.email, city: m.city || '', role: m.role, blocked: !!m.blocked, banned: !!m.banned, blockedReason: m.blocked_reason || '', createdAt: ms(m.created_at) }))
       }
       next.users = me ? [me] : []
       db = next
@@ -555,7 +555,7 @@ async function remoteSignIn(email, password) {
   if (error) throw new Error(frError(error.message))
   suspendedNotice = false
   await refresh()
-  if (suspendedNotice) throw new Error('Ce compte est suspendu. Contacte l’équipe VibeStore.')
+  if (suspendedNotice) throw new Error(suspendedNotice === 'banned' ? 'Ce compte a été banni de VibeStore.' : 'Ce compte est suspendu. Contacte l’équipe VibeStore.')
   return me
 }
 async function remoteSignOut() {
@@ -937,6 +937,20 @@ export async function announce(admin, { title, body, url }) {
     return r.ok ? await r.json() : { sent: 0, error: true }
   } catch { return { sent: 0, error: true } }
 }
+/** Relance une annonce : elle remonte en tête de la cloche et repart en notification sur les téléphones abonnés. */
+export async function resendAnnouncement(admin, id) {
+  requireAdmin(admin)
+  const n = db.notifications.find((x) => x.id === id)
+  if (!n) throw new Error('Annonce introuvable.')
+  if (!REMOTE) { n.at = Date.now(); db.notifications.sort((a, b) => b.at - a.at); save(); return { sent: 0 } }
+  must(await supabase.from('notifications').update({ created_at: new Date().toISOString() }).eq('id', id).select())
+  await refresh()
+  try {
+    const { data: { session } } = await supabase.auth.getSession()
+    const r = await fetch('/api/notify', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ title: n.title, body: n.body, url: n.url }) })
+    return r.ok ? await r.json() : { sent: 0, error: true }
+  } catch { return { sent: 0, error: true } }
+}
 /** Supprime une annonce de l'app (les notifications déjà reçues sur un téléphone ne peuvent plus être rappelées). */
 export async function deleteNotification(admin, id) {
   requireAdmin(admin)
@@ -1267,7 +1281,7 @@ export function inviteMessage(artist, email) {
 /* ---------- Inscrits : liste et moderation (admin) ---------- */
 export function memberList(d) {
   const src = d.members?.length ? d.members : d.users
-  return src.map((m) => ({ id: m.id, name: m.name || '—', email: m.email || '', city: m.city || '', role: m.role, blocked: !!m.blocked, blockedReason: m.blockedReason || '', createdAt: m.createdAt }))
+  return src.map((m) => ({ id: m.id, name: m.name || '—', email: m.email || '', city: m.city || '', role: m.role, blocked: !!m.blocked, banned: !!m.banned, blockedReason: m.blockedReason || '', createdAt: m.createdAt }))
 }
 export async function setMemberBlocked(admin, id, blocked, reason = '') {
   requireAdmin(admin)
@@ -1277,13 +1291,43 @@ export async function setMemberBlocked(admin, id, blocked, reason = '') {
   if (target.role === 'admin') throw new Error('Un compte équipe ne peut pas être suspendu.')
   reason = (reason || '').trim().slice(0, 200)
   if (REMOTE) {
+    if (!blocked && target.banned) { must(await supabase.rpc('admin_ban_member', { p_user: id, p_banned: false, p_reason: '' })); await refresh(); return }
     must(await supabase.from('profiles').update({ blocked: !!blocked, blocked_reason: blocked ? reason : '' }).eq('id', id).select())
     await refresh()
     return
   }
   const u = db.users.find((x) => x.id === id)
-  if (u) { u.blocked = !!blocked; u.blockedReason = blocked ? reason : '' }
+  if (u) { u.blocked = !!blocked; u.blockedReason = blocked ? reason : ''; if (!blocked) u.banned = false }
   save()
+}
+/** Bannissement définitif : le compte est suspendu et ses concours / événements sont retirés. */
+export async function banMember(admin, id, reason) {
+  requireAdmin(admin)
+  if (id === admin.id) throw new Error('Tu ne peux pas bannir ton propre compte.')
+  const target = memberList(db).find((m) => m.id === id)
+  if (!target) throw new Error('Compte introuvable.')
+  if (target.role === 'admin') throw new Error('Un compte équipe ne peut pas être banni.')
+  reason = (reason || '').trim().slice(0, 200)
+  if (!reason) throw new Error('Indique le motif du bannissement.')
+  if (REMOTE) { must(await supabase.rpc('admin_ban_member', { p_user: id, p_banned: true, p_reason: reason })); await refresh(); return }
+  const u = db.users.find((x) => x.id === id)
+  if (u) { u.blocked = true; u.banned = true; u.blockedReason = reason }
+  for (const c of db.contests) if (c.ownerId === id && (c.status === 'live' || c.status === 'pending')) { c.status = 'rejected'; c.rejectReason = 'Compte banni : ' + reason }
+  for (const e of db.events) if (e.ownerId === id && (e.status === 'live' || e.status === 'pending')) { e.status = 'rejected'; e.rejectReason = 'Compte banni : ' + reason }
+  save()
+}
+/** Tableau de bord des organisateurs : concours, billetterie, argent encaissé et à reverser, par organisateur. */
+export function organizerRows(d) {
+  const by = new Map()
+  const get = (id) => { if (!by.has(id)) by.set(id, { id, contests: [], events: [], gross: 0, commission: 0, net: 0, paid: 0, due: 0, votes: 0, sold: 0 }); return by.get(id) }
+  for (const c of d.contests || []) { if (c.status === 'draft' && !c.ownerId) continue; const o = get(c.ownerId); const m = contestMoney(d, c.id); o.contests.push(c); o.gross += m.gross; o.commission += m.commission; o.net += m.net; o.paid += m.paid; o.due += m.due; o.votes += m.votes }
+  for (const e of d.events || []) { const o = get(e.ownerId); const m = eventMoney(d, e.id); o.events.push(e); o.gross += m.gross; o.commission += m.commission; o.net += m.net; o.paid += m.paid; o.due += m.due; o.sold += m.sold }
+  const people = memberList(d)
+  return [...by.values()].map((o) => {
+    const p = people.find((m) => m.id === o.id) || {}
+    const wd = (d.withdrawals || []).filter((w) => w.ownerId === o.id && w.status === 'pending')
+    return { ...o, name: p.name || '—', email: p.email || '', city: p.city || '', blocked: !!p.blocked, banned: !!p.banned, blockedReason: p.blockedReason || '', role: p.role || 'listener', createdAt: p.createdAt || 0, pendingWithdrawals: wd.length, pendingWithdrawalsAmount: wd.reduce((t, w) => t + w.amount, 0), live: o.contests.filter((c) => c.status === 'live').length + o.events.filter((e) => e.status === 'live').length }
+  }).sort((a, b) => b.gross - a.gross || b.live - a.live)
 }
 
 /** Changer l'email d'un artiste : invitation (avant inscription) ou compte actif (via le serveur). */
