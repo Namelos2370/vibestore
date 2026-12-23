@@ -805,3 +805,29 @@ body.touring .cookies,body.touring .installbar,body.touring .install{display:non
 
 .okmas{display:flex;align-items:flex-end;gap:10px}
 .okmas .ok{margin:0 0 8px}
+
+/* Admin : liste des inscrits */
+.mcount{display:inline-block;margin-left:6px;padding:2px 10px;border-radius:99px;background:var(--surface2);color:var(--muted);font:700 14px var(--body);vertical-align:middle}
+.msearch{width:100%;margin:12px 0 10px}
+.mfilters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.mfilters::-webkit-scrollbar{display:none}
+.mfilters button{flex:none;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surface);color:var(--muted);font:700 14px var(--body);padding:7px 12px;border-radius:99px;cursor:pointer;white-space:nowrap}
+.mfilters button span{font-weight:600;font-size:12px;background:var(--surface2);color:var(--muted);border-radius:99px;padding:1px 8px}
+.mfilters button.on{background:var(--violet);border-color:var(--violet);color:#fff}
+.mfilters button.on span{background:rgba(255,255,255,.22);color:#fff}
+.mlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.mem{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.mem.off{opacity:.78;border-color:#c0392b55;background:var(--surface2)}
+.mav{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font:800 17px var(--body);background:var(--surface2);color:var(--violet)}
+.mav.r-artist{background:var(--violet);color:#fff}
+.mbody{min-width:0}
+.mtop{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.mtop b{font-size:16px;line-height:1.2;overflow-wrap:anywhere}
+.mbadge{font:700 11px var(--body);letter-spacing:.02em;padding:3px 9px;border-radius:99px;background:var(--surface2);color:var(--muted);white-space:nowrap}
+.mbadge.r-artist{background:#ede7ff;color:#5b2fd6}
+.mbadge.r-admin{background:#e3f4ec;color:#19734a}
+.mbadge.stop{background:#fde8e6;color:#b3261e}
+.mmail{margin-top:3px;font-size:13px;color:var(--ink);overflow-wrap:anywhere}
+.mmeta{margin-top:2px;font-size:12px;color:var(--muted)}
+.mact{white-space:nowrap;align-self:start}
+@media (max-width:380px){.mem{grid-template-columns:42px minmax(0,1fr)}.mact{grid-column:2;justify-self:start}}

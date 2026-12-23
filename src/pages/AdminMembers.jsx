@@ -37,37 +37,45 @@ export default function MembersTab({ db, admin }) {
     setBusy('')
   }
 
+  const count = (k) => all.filter((m) => (k === 'all' ? true : k === 'blocked' ? m.blocked : m.role === k)).length
+  const initial = (m) => (m.name || m.email || '?').trim().slice(0, 1).toUpperCase()
+  const FILTERS = [['all', 'Tous'], ['listener', 'Auditeurs'], ['artist', 'Artistes'], ['blocked', 'Suspendus']]
+
   return (
     <section className="panel">
       <div className="row between wrap" style={{ gap: 10 }}>
-        <h2 className="h2">Inscrits ({all.length})</h2>
+        <h2 className="h2">Inscrits <span className="mcount">{all.length}</span></h2>
         {all.length > 0 && <button className="btn small ghost" type="button" onClick={() => exportMembers(list)}>Exporter en CSV</button>}
       </div>
-      <p className="muted">Chaque inscrit donne son nom, son email et, s’il le souhaite, sa ville. Un compte suspendu ne peut plus se connecter ni acheter ; tu peux le rétablir à tout moment.</p>
-      <div className="row wrap" style={{ gap: 10, margin: '12px 0' }}>
-        <input aria-label="Rechercher un inscrit" placeholder="Rechercher un nom, un email, une ville…" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 220px' }} />
-        <div className="chips">
-          {[['all', 'Tous'], ['listener', 'Auditeurs'], ['artist', 'Artistes'], ['blocked', 'Suspendus']].map(([k, l]) => (
-            <button key={k} type="button" className={'chip' + (filter === k ? ' on' : '')} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>
-          ))}
-        </div>
+      <p className="muted small">Un compte suspendu ne peut plus se connecter ni acheter. Tu peux le rétablir à tout moment.</p>
+      <input className="msearch" type="search" aria-label="Rechercher un inscrit" placeholder="Nom, email ou ville" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="mfilters" role="group" aria-label="Filtrer les inscrits">
+        {FILTERS.map(([k, l]) => (
+          <button key={k} type="button" className={filter === k ? 'on' : ''} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}<span>{count(k)}</span></button>
+        ))}
       </div>
       {err && <p className="err" role="alert">{err}</p>}
       {list.length === 0 && <p className="muted">Aucun inscrit pour cette recherche.</p>}
-      <div className="members">
+      <ul className="mlist">
         {list.map((m) => (
-          <div className={'member' + (m.blocked ? ' blocked' : '')} key={m.id}>
-            <div className="grow">
-              <b>{m.name}</b> <span className="chip cs">{ROLES[m.role] || m.role}</span> {m.blocked && <span className="chip cs warn">Suspendu</span>}
-              <div className="muted">{m.email}{m.city ? ` · ${m.city}` : ''}{m.createdAt ? ` · inscrit le ${new Date(m.createdAt).toLocaleDateString('fr-FR')}` : ''}</div>
-              {m.blocked && m.blockedReason && <div className="muted">Motif : {m.blockedReason}</div>}
+          <li className={'mem' + (m.blocked ? ' off' : '')} key={m.id}>
+            <span className={'mav r-' + m.role} aria-hidden="true">{initial(m)}</span>
+            <div className="mbody">
+              <div className="mtop">
+                <b>{m.name}</b>
+                <span className={'mbadge r-' + m.role}>{ROLES[m.role] || m.role}</span>
+                {m.blocked && <span className="mbadge stop">Suspendu</span>}
+              </div>
+              <div className="mmail">{m.email}</div>
+              <div className="mmeta">{[m.city, m.createdAt ? `Inscrit le ${new Date(m.createdAt).toLocaleDateString('fr-FR')}` : ''].filter(Boolean).join(' · ')}</div>
+              {m.blocked && m.blockedReason && <div className="mmeta">Motif : {m.blockedReason}</div>}
             </div>
             {m.role !== 'admin' && m.id !== admin.id && (
-              <button className={'btn small ' + (m.blocked ? 'buy' : 'ghost')} type="button" disabled={busy === m.id} onClick={() => toggle(m)}>{m.blocked ? 'Rétablir' : 'Suspendre'}</button>
+              <button className={'btn small mact ' + (m.blocked ? 'buy' : 'ghost')} type="button" disabled={busy === m.id} onClick={() => toggle(m)}>{m.blocked ? 'Rétablir' : 'Suspendre'}</button>
             )}
-          </div>
+          </li>
         ))}
-      </div>
+      </ul>
     </section>
   )
 }
