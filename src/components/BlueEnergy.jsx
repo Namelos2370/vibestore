@@ -27,8 +27,8 @@ export function PartnerBand() {
   )
 }
 
-// Écran de démarrage : 10 s à chaque ouverture (page fermée, ou absence d'au moins 1 h).
-const SPLASH_MS = 10000
+// Écran de démarrage : 3 s à chaque ouverture (page fermée, ou absence d'au moins 1 h) ; un toucher le ferme.
+const SPLASH_MS = 3000
 const AWAY_MS = 3600000
 const SEEN = 'vibestore.lastseen'
 const lastSeen = () => { try { return Number(localStorage.getItem(SEEN) || 0) } catch { return 0 } }
@@ -62,7 +62,7 @@ export function Splash() {
 
   if (!show) return null
   return (
-    <div className={'splash' + (out ? ' out' : '')} role="presentation">
+    <div className={'splash' + (out ? ' out' : '')} role="presentation" onClick={close}>
       <img src="/logo.jpg" alt="" width="150" height="150" className="s1" />
       <b className="s2">Vibe<span>Store</span></b>
       <div className="s3"><img src="/blue-energy.png" alt="" width="34" height="34" /><span>Powered by <b>Blue Energy</b></span></div>

@@ -3,20 +3,22 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppProvider } from './lib/AppContext'
 import Layout from './components/Layout'
 import Home from './pages/Home'
-import Explore from './pages/Explore'
-import Discover from './pages/Discover'
-import Notifications from './pages/Notifications'
-import Release from './pages/Release'
-import Artist from './pages/Artist'
-import Cart from './pages/Cart'
-import Library from './pages/Library'
-import Account from './pages/Account'
+const Explore = lazy(() => import('./pages/Explore'))
+const Discover = lazy(() => import('./pages/Discover'))
+const Notifications = lazy(() => import('./pages/Notifications'))
+const Release = lazy(() => import('./pages/Release'))
+const Artist = lazy(() => import('./pages/Artist'))
+const Cart = lazy(() => import('./pages/Cart'))
+const Library = lazy(() => import('./pages/Library'))
+const Account = lazy(() => import('./pages/Account'))
 const Studio = lazy(() => import('./pages/Studio'))
 const Admin = lazy(() => import('./pages/Admin'))
-import Sessions from './pages/Sessions'
-import Tickets from './pages/Tickets'
-import Contests from './pages/Contests'
-import ContestPage, { ContestApply, CandidatePage } from './pages/ContestPage'
+const Sessions = lazy(() => import('./pages/Sessions'))
+const Tickets = lazy(() => import('./pages/Tickets'))
+const Contests = lazy(() => import('./pages/Contests'))
+const ContestPage = lazy(() => import('./pages/ContestPage'))
+const ContestApply = lazy(() => import('./pages/ContestPage').then((m) => ({ default: m.ContestApply })))
+const CandidatePage = lazy(() => import('./pages/ContestPage').then((m) => ({ default: m.CandidatePage })))
 const Organizer = lazy(() => import('./pages/Organizer'))
 const OrganizerEvents = lazy(() => import('./pages/OrganizerEvents'))
 const EventPage = lazy(() => import('./pages/EventPage'))
@@ -24,8 +26,9 @@ const MyTickets = lazy(() => import('./pages/MyTickets'))
 const Wallet = lazy(() => import('./pages/Wallet'))
 import { Splash } from './components/BlueEnergy'
 import CookieBanner from './components/CookieBanner'
-import NotFound from './pages/NotFound'
-import { Terms, Privacy } from './pages/Legal'
+const NotFound = lazy(() => import('./pages/NotFound'))
+const Terms = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Terms })))
+const Privacy = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Privacy })))
 
 export default function App() {
   return (
@@ -33,6 +36,7 @@ export default function App() {
       <AppProvider>
         <Splash />
         <CookieBanner />
+        <Suspense fallback={<div className="empty" role="status">Chargement…</div>}>
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Home />} />
@@ -63,6 +67,7 @@ export default function App() {
             <Route path="*" element={<NotFound />} />
           </Route>
         </Routes>
+        </Suspense>
       </AppProvider>
     </BrowserRouter>
   )
