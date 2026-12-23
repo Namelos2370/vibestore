@@ -905,3 +905,7 @@ h1, .h1, h2, .brand { font-weight: 700; }
 .vrow .varrow{color:var(--violet)}
 .vmeta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:13px;color:var(--muted)}
 .vmeta b{color:var(--ink);font-variant-numeric:tabular-nums}
+
+.captcha{margin:4px 0 12px;min-height:65px}
+.crash{padding:48px 16px}
+.crash p{margin:12px 0 20px}

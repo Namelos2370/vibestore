@@ -139,8 +139,8 @@ export function useUser() {
   return db.users.find((u) => u.id === id) || null
 }
 // L'inscription libre crée toujours un compte auditeur. Les comptes artistes sont créés par VibeStore (createArtist).
-export function signUp({ email, password, name, city }) {
-  if (REMOTE) return remoteSignUp({ email, password, name, city })
+export function signUp({ email, password, name, city, captcha }) {
+  if (REMOTE) return remoteSignUp({ email, password, name, city, captcha })
   email = email.trim().toLowerCase()
   if (!email || !password || !name.trim()) throw new Error('Remplis tous les champs.')
   if (password.length < 6) throw new Error('Le mot de passe doit avoir au moins 6 caractères.')
@@ -157,8 +157,8 @@ export function signUp({ email, password, name, city }) {
   save()
   return user
 }
-export function signIn(email, password) {
-  if (REMOTE) return remoteSignIn(email, password)
+export function signIn(email, password, captcha) {
+  if (REMOTE) return remoteSignIn(email, password, captcha)
   const u = db.users.find((x) => x.email === email.trim().toLowerCase() && x.password === password)
   if (!u) throw new Error('Email ou mot de passe incorrect.')
   if (u.blocked) throw new Error(u.banned ? 'Ce compte a été banni de VibeStore.' : 'Ce compte est suspendu. Contacte l’équipe VibeStore.')
@@ -385,6 +385,7 @@ const ms = (v) => (v ? new Date(v).getTime() : Date.now())
 const frError = (m = '') => {
   if (/contest_candidates_bib_uq/i.test(m)) return 'Ce numéro de dossard est déjà attribué.'
   if (/already registered|already been registered/i.test(m)) return 'Un compte existe déjà avec cet email.'
+  if (/captcha/i.test(m)) return 'La vérification anti-robot a échoué. Recharge la page, puis réessaie.'
   if (/invalid login/i.test(m)) return 'Email ou mot de passe incorrect.'
   if (/not confirmed/i.test(m)) return 'Confirme d’abord ton email avec le lien reçu par mail.'
   if (/rate limit|too many/i.test(m)) return 'Trop de tentatives. Réessaie dans quelques minutes.'
@@ -556,11 +557,11 @@ if (REMOTE) {
   supabase.auth.onAuthStateChange((event) => { if (event !== 'TOKEN_REFRESHED') setTimeout(refresh, 0) })
 }
 
-async function remoteSignUp({ email, password, name, city }) {
+async function remoteSignUp({ email, password, name, city, captcha }) {
   email = (email || '').trim().toLowerCase()
   if (!email || !password || !(name || '').trim()) throw new Error('Remplis tous les champs.')
   if (password.length < 6) throw new Error('Le mot de passe doit avoir au moins 6 caractères.')
-  const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { name: name.trim(), city: (city || '').trim() } } })
+  const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { name: name.trim(), city: (city || '').trim() }, captchaToken: captcha } })
   if (error) throw new Error(frError(error.message))
   // Email déjà utilisé : Supabase renvoie un utilisateur sans identité, sans erreur.
   if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) throw new Error('Un compte existe déjà avec cet email.')
@@ -568,8 +569,8 @@ async function remoteSignUp({ email, password, name, city }) {
   await refresh()
   return me
 }
-async function remoteSignIn(email, password) {
-  const { error } = await supabase.auth.signInWithPassword({ email: (email || '').trim().toLowerCase(), password })
+async function remoteSignIn(email, password, captcha) {
+  const { error } = await supabase.auth.signInWithPassword({ email: (email || '').trim().toLowerCase(), password, options: { captchaToken: captcha } })
   if (error) throw new Error(frError(error.message))
   suspendedNotice = false
   await refresh()
@@ -858,11 +859,11 @@ export async function deleteArtist(admin, id) {
 /* ---------- Mot de passe oublié ---------- */
 let recovery = false
 export function useRecovery() { useSyncExternalStore(subscribe, () => version); return recovery }
-export async function sendPasswordReset(email) {
+export async function sendPasswordReset(email, captcha) {
   if (!REMOTE) throw new Error('Disponible seulement avec la vraie base.')
   email = (email || '').trim().toLowerCase()
   if (!email.includes('@')) throw new Error('Entre ton adresse email.')
-  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/compte` })
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/compte`, captchaToken: captcha })
   if (error) throw new Error(frError(error.message))
 }
 export async function setNewPassword(password) {
@@ -874,6 +875,30 @@ export async function setNewPassword(password) {
 }
 if (REMOTE) supabase.auth.onAuthStateChange((event) => { if (event === 'PASSWORD_RECOVERY') { recovery = true; notify() } })
 
+
+/** Supprime son propre compte (données personnelles effacées, justificatifs conservés sur un compte anonyme). */
+export async function deleteMyAccount(user, confirm) {
+  if (!user) throw new Error('Connecte-toi.')
+  if ((confirm || '').trim().toLowerCase() !== (user.email || '').toLowerCase()) throw new Error('L’adresse e-mail saisie ne correspond pas à ton compte.')
+  if (!REMOTE) throw new Error('Disponible avec la vraie base.')
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) throw new Error('Reconnecte-toi, puis réessaie.')
+  let res
+  try { res = await fetch('/api/delete-account', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ confirm }) }) } catch { throw new Error('Connexion impossible. Vérifie ton réseau.') }
+  const j = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(j.error || 'La suppression n’a pas pu se faire. Écris-nous.')
+  await signOut()
+}
+/* ---------- Journal des erreurs (admin) ---------- */
+export async function loadSiteErrors(admin) {
+  requireAdmin(admin)
+  if (!REMOTE) return []
+  return must(await supabase.from('app_errors').select('*').eq('resolved', false).order('last_at', { ascending: false }).limit(30))
+}
+export async function resolveSiteError(admin, fingerprint) {
+  requireAdmin(admin)
+  if (REMOTE) must(await supabase.from('app_errors').update({ resolved: true }).eq('fingerprint', fingerprint).select())
+}
 
 /* ---------- Notifications ---------- */
 const SEEN = 'vibestore.seen'

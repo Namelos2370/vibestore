@@ -2323,3 +2323,88 @@ begin
 end $$;
 revoke execute on function public.candidate_vote_log(uuid, integer, integer) from public, anon;
 grant execute on function public.candidate_vote_log(uuid, integer, integer) to authenticated;
+
+-- ============================================================
+-- v1.30 : journal des erreurs du site, suppression de compte par la personne elle-même
+-- ============================================================
+create table if not exists public.app_errors (
+  fingerprint text primary key,
+  source text not null check (source in ('navigateur','serveur')),
+  message text not null,
+  detail text not null default '',
+  page text not null default '',
+  device text not null default '',
+  hits integer not null default 1,
+  resolved boolean not null default false,
+  first_at timestamptz not null default now(),
+  last_at timestamptz not null default now()
+);
+alter table public.app_errors enable row level security;
+drop policy if exists "erreurs: admin" on public.app_errors;
+create policy "erreurs: admin" on public.app_errors for all using (public.is_admin()) with check (public.is_admin());
+grant select, update, delete on public.app_errors to authenticated;
+
+-- Enregistre une erreur (regroupée si elle se répète). Renvoie true si elle mérite une alerte : nouvelle, ou réapparue après 1 h.
+create or replace function public.log_app_error(p_message text, p_detail text default '', p_page text default '', p_device text default '') returns boolean
+language plpgsql security definer set search_path = public as $$
+declare v_src text := case when coalesce(auth.role(), '') = 'service_role' then 'serveur' else 'navigateur' end;
+  v_msg text := left(trim(coalesce(p_message, '')), 300); v_page text := left(split_part(split_part(coalesce(p_page, ''), '?', 1), '#', 1), 120);
+  v_fp text; v_last timestamptz;
+begin
+  if v_msg = '' then return false; end if;
+  v_fp := md5(v_src || '|' || v_msg);
+  select last_at into v_last from public.app_errors where fingerprint = v_fp for update;
+  if found then
+    update public.app_errors set hits = least(hits + 1, 1000000), last_at = now(), resolved = false, page = v_page where fingerprint = v_fp;
+    return v_last < now() - interval '1 hour';
+  end if;
+  -- garde-fou : un visiteur malveillant ne peut pas remplir la base
+  if v_src = 'navigateur' and (select count(*) from public.app_errors where source = 'navigateur') >= 300 then
+    delete from public.app_errors where fingerprint = (select fingerprint from public.app_errors where source = 'navigateur' order by resolved desc, last_at limit 1);
+  end if;
+  insert into public.app_errors (fingerprint, source, message, detail, page, device)
+    values (v_fp, v_src, v_msg, left(coalesce(p_detail, ''), 1500), v_page, left(coalesce(p_device, ''), 200)) on conflict (fingerprint) do nothing;
+  return true;
+end $$;
+grant execute on function public.log_app_error(text, text, text, text) to anon, authenticated, service_role;
+
+-- Peut-on supprimer ce compte ? Renvoie '' si oui, sinon la raison.
+create or replace function public._account_block(p_user uuid) returns text
+language plpgsql stable security definer set search_path = public as $$
+declare r text; w jsonb;
+begin
+  select role into r from public.profiles where id = p_user;
+  if not found then return 'Compte introuvable.'; end if;
+  -- un compte suspendu ou banni ne s'efface pas tout seul : il pourrait se réinscrire avec le même e-mail
+  if exists (select 1 from public.profiles where id = p_user and blocked) then return 'Ce compte est suspendu. Écris à l''équipe VibeStore.'; end if;
+  if r = 'admin' then return 'Un compte de l''équipe ne peut pas être supprimé ici.'; end if;
+  if r = 'artist' then return 'Ton compte artiste est lié à un contrat et à des titres en vente : écris à l''équipe pour le fermer.'; end if;
+  if exists (select 1 from public.contests where owner_id = p_user and status in ('live','pending')) then return 'Tu as un concours en cours. Termine-le avant de supprimer ton compte.'; end if;
+  if exists (select 1 from public.events where owner_id = p_user and status in ('live','pending')) then return 'Tu as un événement en ligne. Termine-le avant de supprimer ton compte.'; end if;
+  w := public._wallet(p_user);
+  if (w->>'pending')::bigint > 0 then return 'Tu as un retrait en cours. Attends qu''il soit traité.'; end if;
+  if (w->>'available')::bigint > 0 then return 'Il te reste ' || (w->>'available') || ' FCFA dans ton portefeuille. Retire-les, ou écris à l''équipe si le montant est sous le minimum.'; end if;
+  return '';
+end $$;
+revoke execute on function public._account_block(uuid) from public, anon, authenticated;
+
+-- Efface les données personnelles. Les achats, votes et reversements restent (justificatifs comptables), rattachés à un compte anonyme.
+create or replace function public.anonymize_account(p_user uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare why text;
+begin
+  perform 1 from public.profiles where id = p_user for update;
+  why := public._account_block(p_user);
+  if why <> '' then raise exception '%', why; end if;
+  delete from public.likes where user_id = p_user;
+  delete from public.push_subscriptions where user_id = p_user;
+  delete from public.clip_comment_reports where user_id = p_user;
+  delete from public.clip_comments where user_id = p_user;
+  delete from public.contests where owner_id = p_user and status in ('draft','rejected') and not exists (select 1 from public.contest_votes v where v.contest_id = contests.id);
+  delete from public.events where owner_id = p_user and status in ('draft','rejected') and not exists (select 1 from public.tickets t where t.event_id = events.id);
+  update public.contest_private set payout_number = '' where contest_id in (select id from public.contests where owner_id = p_user);
+  update public.event_private set payout_number = '' where event_id in (select id from public.events where owner_id = p_user);
+  update public.profiles set name = 'Compte supprimé', email = null, city = '', blocked = true, blocked_reason = 'Supprimé à la demande de la personne' where id = p_user;
+end $$;
+revoke execute on function public.anonymize_account(uuid) from public, anon, authenticated;
+grant execute on function public.anonymize_account(uuid) to service_role;

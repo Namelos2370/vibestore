@@ -2,6 +2,7 @@
 // La confirmation passe par les mêmes /api/pay-callback et /api/pay-status que les achats et les votes (finalize_order conclut aussi les billets).
 import crypto from 'node:crypto'
 import { SB_URL, env, configured, serviceHeaders, userFromToken, startTransaction, finalize } from './_gutouch.js'
+import { logError } from './_log.js'
 
 async function run(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST seulement' })
@@ -36,7 +37,7 @@ async function run(req, res) {
   try {
     tx = await startTransaction({ ref, amount: total, phone, method, email: user.email, name: prof?.[0]?.name, callback: `${origin}/api/pay-callback` })
   } catch (err) {
-    console.error('[ticket-pay] réseau', err)
+    await logError('ticket-pay', err)
     await finalize(ref, false)
     return res.status(502).json({ error: 'L’opérateur de paiement est injoignable pour le moment. Réessaie dans un instant.' })
   }
@@ -50,7 +51,7 @@ async function run(req, res) {
 
 export default async function handler(req, res) {
   try { return await run(req, res) } catch (err) {
-    console.error('[ticket-pay] erreur', err)
+    await logError('ticket-pay', err)
     if (!res.headersSent) return res.status(500).json({ error: 'Erreur serveur paiement : ' + String((err && err.message) || err).slice(0, 200) })
   }
 }

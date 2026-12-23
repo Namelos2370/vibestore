@@ -62,16 +62,30 @@ export async function buildReceipt(ref) {
   }
 }
 
+function transport(user, pass) {
+  const port = Number(process.env.SMTP_PORT || 587)
+  return nodemailer.createTransport({ host: process.env.SMTP_HOST || 'smtp-relay.brevo.com', port, secure: port === 465, requireTLS: port === 587, auth: { user, pass }, connectionTimeout: 5000, greetingTimeout: 5000, socketTimeout: 8000 })
+}
+const smtp = () => [String(process.env.SMTP_USER || '').trim(), String(process.env.SMTP_PASS || '').trim()]
+
+/** Prévient l'équipe d'une panne du serveur. Ne lève jamais d'erreur. */
+export async function sendAlert(msg) {
+  const [user, pass] = smtp()
+  if (!user || !pass) return false
+  try {
+    await transport(user, pass).sendMail({ from: process.env.MAIL_FROM || 'VibeStore <no-reply@vibestore-distr.store>', to: process.env.ALERT_EMAIL || REPLY, subject: 'VibeStore : problème technique', text: `Le serveur VibeStore a rencontré un problème :\n\n${msg}\n\nDétail dans l'admin, vue d'ensemble : ${SITE}/admin\nTant que le problème se répète, tu ne reçois pas de nouvel e-mail pour la même erreur.` })
+    return true
+  } catch (e) { console.error('[mail] alerte non envoyée', String((e && e.message) || e).slice(0, 200)); return false }
+}
+
 /** Envoie la confirmation. Ne lève jamais d'erreur : un e-mail raté ne doit pas gêner un paiement. */
 export async function sendReceipt(ref) {
-  const user = String(process.env.SMTP_USER || '').trim(), pass = String(process.env.SMTP_PASS || '').trim()
+  const [user, pass] = smtp()
   if (!user || !pass) return false
   try {
     const m = await buildReceipt(ref)
     if (!m) return false
-    const port = Number(process.env.SMTP_PORT || 587)
-    const t = nodemailer.createTransport({ host: process.env.SMTP_HOST || 'smtp-relay.brevo.com', port, secure: port === 465, requireTLS: port === 587, auth: { user, pass }, connectionTimeout: 5000, greetingTimeout: 5000, socketTimeout: 8000 })
-    await t.sendMail({ from: process.env.MAIL_FROM || 'VibeStore <no-reply@vibestore-distr.store>', replyTo: REPLY, ...m })
+    await transport(user, pass).sendMail({ from: process.env.MAIL_FROM || 'VibeStore <no-reply@vibestore-distr.store>', replyTo: REPLY, ...m })
     return true
   } catch (e) { console.error('[mail] confirmation non envoyée', ref, String((e && e.message) || e).slice(0, 200)); return false }
 }

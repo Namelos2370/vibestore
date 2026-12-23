@@ -37,7 +37,7 @@ export default function MembersTab({ db, admin }) {
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState('all')
   const [err, setErr] = useState('')
-    const all = memberList(db)
+    const all = memberList(db).filter((m) => m.email || m.name !== 'Compte supprimé')
   const orgIds = new Set(organizerRows(db).map((o) => o.id))
   const list = all.filter((m) => {
     if (filter === 'listener' && m.role !== 'listener') return false

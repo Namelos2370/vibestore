@@ -4,8 +4,9 @@ import { usePageMeta } from '../lib/seo'
 import { PasswordInput } from '../components/ui'
 import { openCookieSettings } from '../components/CookieBanner'
 import { SITE } from '../lib/site'
+import Captcha from '../components/Captcha'
 import { ThemeSwitch } from '../components/Layout'
-import { useDb, useUser, signOut, updateMyProfile, changeMyPassword, myActivity, walletOf, enablePush, pushSupport, fcfa, signIn, signUp, trialDaysLeft, useRecovery, sendPasswordReset, setNewPassword } from '../lib/store'
+import { useDb, useUser, signOut, updateMyProfile, changeMyPassword, myActivity, walletOf, enablePush, pushSupport, fcfa, signIn, signUp, trialDaysLeft, useRecovery, sendPasswordReset, setNewPassword, deleteMyAccount, myTickets } from '../lib/store'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 // Anti-spam : champ piège, délai minimum de remplissage, limite de tentatives
@@ -39,6 +40,43 @@ const TITLES = Object.fromEntries(MENU.map((m) => [m[0], m[1]]))
 const ROLE = { admin: 'Administrateur', artist: 'Artiste', listener: 'Auditeur' }
 
 function Section({ title, children }) { return <section className="panel acct"><h2>{title}</h2>{children}</section> }
+
+function DeleteAccount({ user, db, mail, nav }) {
+  const [open, setOpen] = useState(false)
+  const [txt, setTxt] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  if (user.role === 'admin') return null
+  if (user.role === 'artist') return (
+    <section className="panel acct">
+      <h2>Supprimer mon compte</h2>
+      <p className="muted small">Ton compte artiste est lié à un contrat et à des titres en vente. <a href={mail('Fermeture de mon compte artiste VibeStore')}>Écris à l’équipe</a> pour le fermer.</p>
+    </section>
+  )
+  const upcoming = myTickets(db, user).filter((t) => t.status === 'valid' && (db.events.find((e) => e.id === t.eventId)?.end || 0) > Date.now()).length
+  async function go(e) {
+    e.preventDefault(); setErr(''); setBusy(true)
+    try { await deleteMyAccount(user, txt); nav('/') } catch (x) { setErr(x.message); setBusy(false) }
+  }
+  return (
+    <section className="panel acct">
+      <h2>Supprimer mon compte</h2>
+      {!open ? <button className="btn ghost small danger" type="button" onClick={() => setOpen(true)}>Supprimer mon compte</button> : (
+        <form onSubmit={go}>
+          <p><b>C’est définitif.</b> Tu perds l’accès à ta musique achetée et à tes billets, sans remboursement.</p>
+          {upcoming > 0 && <p className="err">Tu as {upcoming} billet{upcoming > 1 ? 's' : ''} pour un événement à venir. Tu ne pourras plus {upcoming > 1 ? 'les' : 'le'} présenter à l’entrée.</p>}
+          <p className="muted small">Ton nom, ton e-mail, ta ville, tes coups de cœur et tes commentaires sont effacés. Les justificatifs de paiement sont conservés sans ton nom, comme la loi le demande.</p>
+          <label className="field"><span>Écris ton adresse e-mail pour confirmer</span><input id="delmail" type="email" value={txt} onChange={(e) => setTxt(e.target.value)} placeholder={user.email} autoComplete="off" autoCapitalize="none" /></label>
+          {err && <p className="err" role="alert">{err}</p>}
+          <div className="row wrap">
+            <button className="btn ghost danger" type="submit" disabled={busy || txt.trim().toLowerCase() !== (user.email || '').toLowerCase()}>{busy ? 'Suppression…' : 'Supprimer définitivement'}</button>
+            <button className="btn ghost" type="button" disabled={busy} onClick={() => { setOpen(false); setTxt(''); setErr('') }}>Garder mon compte</button>
+          </div>
+        </form>
+      )}
+    </section>
+  )
+}
 
 function MyAccount({ user, nav }) {
   const db = useDb()
@@ -146,9 +184,9 @@ function MyAccount({ user, nav }) {
             <Link className="btn ghost small" to="/conditions">Conditions</Link>
             <a className="btn ghost small" href={mail('Aide VibeStore')}>Contacter l’équipe</a>
           </div>
-          <p className="muted small">Pour supprimer ton compte et tes données, <a href={mail('Suppression de mon compte VibeStore')}>envoie-nous la demande</a> depuis cette adresse e-mail.</p>
         </section>
       )}
+      {view === 'help' && <DeleteAccount user={user} db={db} mail={mail} nav={nav} />}
 
     </>
   )
@@ -157,6 +195,7 @@ function MyAccount({ user, nav }) {
 export default function Account() {
   usePageMeta({ title: 'Connexion et inscription', description: 'Crée ton compte VibeStore gratuit pour écouter 30 secondes de chaque titre et acheter la musique que tu aimes.', noindex: true })
   const guard = useGuard()
+  const captcha = useRef(null)
   const [agree, setAgree] = useState(false)
   const user = useUser()
   const recovery = useRecovery()
@@ -172,7 +211,7 @@ export default function Account() {
     e.preventDefault(); setErr(''); setInfo('')
     const g = guard.check(); if (g) return setErr(g)
     if (!EMAIL.test(f.email.trim())) return setErr('Entre une adresse email valide.')
-    try { await sendPasswordReset(f.email); setInfo('Si un compte existe avec cet email, un lien pour choisir un nouveau mot de passe vient d’être envoyé.') } catch (x) { setErr(x.message) }
+    try { await sendPasswordReset(f.email, captcha.current?.token()); setInfo('Si un compte existe avec cet email, un lien pour choisir un nouveau mot de passe vient d’être envoyé.') } catch (x) { setErr(x.message) } finally { captcha.current?.reset() }
   }
   async function saveNew(e) {
     e.preventDefault(); setErr(''); setInfo('')
@@ -208,10 +247,11 @@ export default function Account() {
       if (!agree) return setErr('Accepte les conditions d’utilisation pour créer ton compte.')
     } else if (!f.password) return setErr('Entre ton mot de passe.')
     try {
-      const u = mode === 'in' ? await signIn(email, f.password) : await signUp({ ...f, email, name: f.name.trim() })
+      const tok = captcha.current?.token()
+      const u = mode === 'in' ? await signIn(email, f.password, tok) : await signUp({ ...f, email, name: f.name.trim(), captcha: tok })
       if (u && u.pendingConfirmation) { setInfo(`Un email de confirmation a été envoyé à ${u.email}. Clique sur le lien, puis connecte-toi.`); setMode('in'); return }
       nav(u.role === 'admin' ? '/admin' : u.role === 'artist' ? '/studio' : '/')
-    } catch (x) { setErr(x.message) }
+    } catch (x) { setErr(x.message) } finally { captcha.current?.reset() }
   }
 
   return (
@@ -223,6 +263,7 @@ export default function Account() {
           <label className="field"><span>Email de ton compte</span><input id="email" type="email" value={f.email} onChange={set('email')} autoComplete="email" /></label>
           {err && <p className="err" role="alert">{err}</p>}
           {info && <p className="ok" role="status">{info}</p>}
+          <Captcha ref={captcha} />
           <button className="btn buy wide" type="submit">Envoyer le lien</button>
           <button className="linkbtn" type="button" onClick={() => { setMode('in'); setErr(''); setInfo('') }}>Retour à la connexion</button>
         </form>
@@ -236,6 +277,7 @@ export default function Account() {
         {mode === 'up' && <label className="check"><input id="agree" type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> <span>J’accepte les <Link to="/conditions">conditions d’utilisation</Link> et la <Link to="/confidentialite">politique de confidentialité</Link>.</span></label>}
         {err && <p className="err" role="alert">{err}</p>}
         {info && <p className="ok" role="status">{info}</p>}
+        <Captcha ref={captcha} />
         <button className="btn buy wide" type="submit">{mode === 'in' ? 'Se connecter' : 'Créer mon compte'}</button>
         <button className="linkbtn" type="button" onClick={() => { setMode(mode === 'in' ? 'up' : 'in'); setErr('') }}>
           {mode === 'in' ? 'Pas encore de compte ? Inscris-toi' : 'J’ai déjà un compte'}

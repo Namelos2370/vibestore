@@ -135,6 +135,7 @@ export function Privacy() {
         <li>T’envoyer des annonces et notifications, seulement si tu les as activées.</li>
         <li>Mesurer l’audience du site pour l’améliorer, <b>uniquement si tu acceptes</b> les cookies de mesure d’audience.</li>
         <li>Prévenir la fraude et les abus (sécurité).</li>
+          <li>Corriger les pannes : si une page plante, nous enregistrons le message d’erreur, la page et le type d’appareil, sans ton nom.</li>
       </ul>
 
       <h2>4. Avec qui nous partageons tes données</h2>
@@ -144,6 +145,7 @@ export function Privacy() {
         <li><b>Vercel</b> : hébergement du site.</li>
         <li><b>GuTouch / InTouch</b> : paiement Mobile Money.</li>
         <li><b>Brevo</b> : envoi des e-mails du service (confirmation d’adresse, mot de passe, confirmation d’achat).</li>
+          <li><b>Cloudflare Turnstile</b> (si activé) : vérification anti-robot à la connexion et à l’inscription.</li>
         <li><b>Outil de mesure d’audience</b> (si activé et accepté) : statistiques de visite.</li>
         <li><b>YouTube</b> (mode « confidentialité renforcée ») : lecture des clips ou publicités intégrés depuis YouTube.</li>
       </ul>
@@ -153,7 +155,7 @@ export function Privacy() {
       <p>{SITE.name} utilise d’abord des éléments <b>indispensables</b> (ta session de connexion, ton panier, tes favoris, ton choix sur les cookies), qui ne demandent pas de consentement. Les cookies de <b>mesure d’audience</b> ne sont déposés que si tu les acceptes dans le bandeau. Tu peux changer d’avis à tout moment : <button type="button" className="linkbtn inl" onClick={openCookieSettings}>gérer mes cookies</button>.</p>
 
       <h2>6. Durée de conservation</h2>
-      <p>Tes données de compte sont conservées tant que ton compte existe. Si tu demandes la suppression, nous effaçons ou anonymisons tes données, sauf celles que la loi nous impose de garder (par exemple les justificatifs d’achat et de reversement).</p>
+      <p>Tes données de compte sont conservées tant que ton compte existe. Tu peux le supprimer toi-même dans « Compte », « Confidentialité et aide ». Nous effaçons ou anonymisons alors tes données, sauf celles que la loi nous impose de garder (par exemple les justificatifs d’achat et de reversement).</p>
 
       <h2>7. Tes droits</h2>
       <p>Tu peux demander l’accès à tes données, leur correction, leur suppression, ou t’opposer à leur utilisation, ainsi que retirer ton consentement à tout moment, conformément à la législation camerounaise sur la protection des données personnelles. Écris-nous : <Contact />. Nous répondons dans un délai raisonnable. Tu peux aussi saisir l’autorité de protection des données compétente.</p>

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { catalog, fcfa, likeCount, currentCommission, livePayments, isClip, purchaseMedia } from '../lib/store'
 import MediaStats from '../components/MediaStats'
+import SiteErrors from '../components/SiteErrors'
 import { Icon, Verified } from '../components/Icon'
 
 const DAY = 86400000
@@ -36,7 +37,7 @@ function Kpi({ label, value, cur, prev, hi }) {
   )
 }
 
-export default function AdminOverview({ db, go }) {
+export default function AdminOverview({ db, go, admin }) {
   const [days, setDays] = useState(30)
   const { albums } = catalog(db)
   const now = Date.now()
@@ -110,6 +111,7 @@ export default function AdminOverview({ db, go }) {
           {PERIODS.map(([d, l]) => <button key={d} type="button" aria-pressed={days === d} className={days === d ? 'on' : ''} onClick={() => setDays(d)}>{l}</button>)}
         </div>
       </header>
+      <SiteErrors admin={admin} />
       <div className="quick" role="group" aria-label="Actions rapides">
         <button type="button" className="qa main" onClick={() => go('sons')}><b>+ Son</b><small>Publier un son</small></button>
         <button type="button" className="qa main" onClick={() => go('clips')}><b>+ Clip</b><small>Publier un clip</small></button>

@@ -8,6 +8,10 @@ import '@fontsource/nunito-sans/latin-600.css'
 import '@fontsource/nunito-sans/latin-700.css'
 import './styles.css'
 import App from './App'
+import ErrorBoundary from './components/ErrorBoundary'
+import { watchErrors } from './lib/errors'
+
+watchErrors()
 
 // Force HTTPS en production (hors développement local)
 if (import.meta.env.PROD && location.protocol === 'http:' && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
@@ -23,7 +27,7 @@ window.addEventListener('vite:preloadError', (ev) => {
   } catch { location.reload() }
 })
 
-createRoot(document.getElementById('root')).render(<App />)
+createRoot(document.getElementById('root')).render(<ErrorBoundary><App /></ErrorBoundary>)
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}))

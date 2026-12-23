@@ -511,7 +511,7 @@ export default function Admin() {
       <p className="muted">Les comptes artistes et leurs titres sont ajoutés uniquement ici, par l’équipe VibeStore. Les artistes ne s’inscrivent pas seuls et ne publient pas eux-mêmes.</p>
       <AdminNav tab={tab} setTab={setTab} pending={openRequests(db)} />
 
-      {tab === 'apercu' && <AdminOverview db={db} go={setTab} />}
+      {tab === 'apercu' && <AdminOverview db={db} go={setTab} admin={user} />}
 
       {tab === 'artistes' && (
         <>
