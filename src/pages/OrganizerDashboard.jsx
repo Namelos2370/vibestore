@@ -88,7 +88,7 @@ export default function OrganizerDashboard() {
     const st = today - (13 - i) * DAY
     const d = new Date(st)
     const v = (db.contestVotes || []).filter((x) => mineC.has(x.contestId) && x.status === 'paid' && x.at >= st && x.at < st + DAY).reduce((t, x) => t + x.amount, 0)
-      + [...mineE].flatMap((id) => eventTickets(db, id)).filter((x) => x.at >= st && x.at < st + DAY).reduce((t, x) => t + x.price, 0)
+      + [...mineE].flatMap((id) => eventTickets(db, id)).filter((x) => x.at >= st && x.at < st + DAY).reduce((t, x) => t + (x.simulated ? 0 : x.price), 0)
     return { label: d.getDate() + '/' + (d.getMonth() + 1), v }
   })
   const last14 = series.reduce((t, x) => t + x.v, 0)

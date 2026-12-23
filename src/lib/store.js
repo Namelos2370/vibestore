@@ -399,7 +399,7 @@ const must = ({ data, error }) => { if (error) throw new Error(frError(error.mes
 const mapArtist = (a) => ({ photoPath: a.photo_path || '', city: a.city || '', links: a.links || {}, verified: !!a.verified, id: a.id, userId: a.user_id, name: a.name, genre: a.genre, bio: a.bio, status: a.status, account: a.account, createdAt: ms(a.created_at) })
 const mapAlbum = (r) => ({ coverPath: r.cover_path, videoUrl: r.video_url || '', id: r.id, artistId: r.artist_id, title: r.title, kind: r.kind, color: r.color, price: r.price, status: r.status, createdAt: ms(r.created_at) })
 const mapTrack = (t) => ({ media: t.media === 'clip' ? 'clip' : 'sound', lyrics: t.lyrics || '', id: t.id, albumId: t.release_id, artistId: t.artist_id, title: t.title, duration: t.duration, price: t.price, seed: t.seed, audioName: t.audio_name, audioPath: t.audio_path, previewPath: t.preview_path, status: t.status, plays: t.plays, featIds: Array.isArray(t.feat_ids) ? t.feat_ids : [], previewVideoPath: t.preview_video_path || '', videoUrl: t.video_url || '', caption: t.caption || '' })
-const mapPurchase = (p) => ({ id: p.id, userId: p.user_id, itemType: p.item_type === 'release' ? 'album' : 'track', itemId: p.item_id, artistId: p.artist_id, amount: p.amount, commissionPct: Number(p.commission_pct), method: p.method, status: p.status || 'paid', at: ms(p.created_at) })
+const mapPurchase = (p) => ({ id: p.id, userId: p.user_id, itemType: p.item_type === 'release' ? 'album' : 'track', itemId: p.item_id, artistId: p.artist_id, amount: p.provider_ref ? p.amount : 0, commissionPct: Number(p.commission_pct), method: p.method, status: p.status || 'paid', at: ms(p.created_at) })
 const mapSettings = (s) => ({
   commissionPct: Number(s.commission_pct), promoCommissionPct: Number(s.promo_commission_pct), promoMonths: s.promo_months,
   launchAt: ms(s.launch_at), minPrice: s.min_price, paymentMethods: s.payment_methods, purchasesEnabled: s.purchases_enabled !== false, demoPayments: s.demo_payments !== false,
@@ -484,7 +484,7 @@ export function refresh() {
       next.albums = (re.data || []).map(mapAlbum)
       next.tracks = (tr.data || []).map(mapTrack)
       next.purchases = (pu.data || []).map(mapPurchase)
-      next.notifications = (no.data || []).map((n) => ({ id: n.id, title: n.title, body: n.body, url: n.url, at: ms(n.created_at) }))
+      next.notifications = (no.data || []).map((n) => ({ id: n.id, title: n.title, body: n.body, url: n.url, pending: !!n.pending, at: ms(n.created_at) }))
       next.priv = Object.fromEntries((ap.data || []).map((r) => [r.artist_id, { payoutMethod: r.payout_method, payoutNumber: r.payout_number, commissionPct: r.commission_pct == null ? null : Number(r.commission_pct), contractStart: r.contract_start || '', distribution: r.distribution || 'none', distributor: r.distributor || '' }]))
       next.notes = Object.fromEntries((an.data || []).map((r) => [r.artist_id, r.notes]))
       next.payouts = (po.data || []).map((r) => ({ id: r.id, artistId: r.artist_id, amount: r.amount, method: r.method, reference: r.reference, note: r.note, at: ms(r.created_at) }))
@@ -495,13 +495,15 @@ export function refresh() {
       next.clipEarnings = (ce.data || []).map((r) => ({ id: r.id, campaignId: r.campaign_id, artistId: r.artist_id, trackId: r.track_id, title: r.title, views: r.views, viewsTotal: r.views_total, commissionPct: Number(r.commission_pct), gross: r.amount_gross, amount: r.amount_artist, at: ms(r.created_at) }))
       next.contests = (ct.data || []).map(mapContest)
       next.candidates = (cd.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, name: r.name, bio: r.bio || '', photoPath: r.photo_path || '', position: r.position || 0, bib: r.bib || 0, disqualified: !!r.disqualified, photos: r.photos || [] }))
-      next.contestVotes = (cv.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, candidateId: r.candidate_id, userId: r.user_id, qty: r.qty, amount: r.amount, commissionPct: Number(r.commission_pct), method: r.method, voterPhone: r.voter_phone || '', status: r.status, at: ms(r.created_at) }))
+      // Paiement simulé = sans référence opérateur : il ne vaut pas d'argent, et disparaît une fois le paiement réel activé.
+      const real = next.settings.demoPayments === false
+      next.contestVotes = (cv.data || []).filter((r) => r.provider_ref || !real).map((r) => ({ id: r.id, contestId: r.contest_id, candidateId: r.candidate_id, userId: r.user_id, qty: r.qty, amount: r.provider_ref ? r.amount : 0, simulated: !r.provider_ref, commissionPct: Number(r.commission_pct), method: r.method, voterPhone: r.voter_phone || '', status: r.status, at: ms(r.created_at) }))
       next.contestPrivate = Object.fromEntries((cp.data || []).map((r) => [r.contest_id, { payoutMethod: r.payout_method, payoutNumber: r.payout_number, commissionPct: r.commission_pct == null ? null : Number(r.commission_pct) }]))
       next.contestPayouts = (cy.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, amount: r.amount, method: r.method, note: r.note, at: ms(r.created_at) }))
       next.applications = (ca.data || []).map((r) => ({ id: r.id, contestId: r.contest_id, name: r.name, bio: r.bio || '', phone: r.phone, email: r.email || '', photoPath: r.photo_path || '', status: r.status, at: ms(r.created_at) }))
       next.events = (ev.data || []).map(mapEvent)
       next.ticketTypes = (tt.data || []).map((r) => ({ id: r.id, eventId: r.event_id, name: r.name, price: r.price, quantity: r.quantity, position: r.position || 0 }))
-      next.tickets = (tk.data || []).map((r) => ({ id: r.id, eventId: r.event_id, typeId: r.type_id, buyerId: r.buyer_id, code: r.code, price: r.price, commissionPct: Number(r.commission_pct), method: r.method, status: r.status, usedAt: r.used_at ? ms(r.used_at) : 0, at: ms(r.created_at) }))
+      next.tickets = (tk.data || []).map((r) => ({ id: r.id, eventId: r.event_id, typeId: r.type_id, buyerId: r.buyer_id, code: r.code, price: r.price, simulated: !r.provider_ref && r.price > 0, commissionPct: Number(r.commission_pct), method: r.method, status: r.status, usedAt: r.used_at ? ms(r.used_at) : 0, at: ms(r.created_at) }))
       next.eventPrivate = Object.fromEntries((ep.data || []).map((r) => [r.event_id, { payoutMethod: r.payout_method, payoutNumber: r.payout_number, commissionPct: r.commission_pct == null ? null : Number(r.commission_pct) }]))
       next.eventPayouts = (ey.data || []).map((r) => ({ id: r.id, eventId: r.event_id, amount: r.amount, method: r.method, note: r.note, at: ms(r.created_at) }))
       next.withdrawals = (wd.data || []).map((r) => ({ id: r.id, ownerId: r.owner_id, amount: r.amount, method: r.method, number: r.number, status: r.status, note: r.note || '', at: ms(r.created_at), doneAt: r.processed_at ? ms(r.processed_at) : 0 }))
@@ -871,7 +873,7 @@ export function visibleNotifications(d, user) {
   try { since = user ? user.createdAt || 0 : sinceGuest() } catch { /* stockage indisponible */ }
   const opened = readJson(OPENED, {})
   const now = Date.now()
-  return [...personalAlerts(d, user), ...(d.notifications || [])]
+  return [...personalAlerts(d, user), ...(d.notifications || []).filter((n) => !n.pending)]
     .filter((n) => ACTIONABLE.test(String(n.id)) || n.at >= since)
     .filter((n) => ACTIONABLE.test(String(n.id)) || !opened[n.id] || now - opened[n.id] < 864e5)
     .sort((a, b) => b.at - a.at)
@@ -907,6 +909,8 @@ export function personalAlerts(d, user) {
     .forEach((e) => out.push({ id: 'evval-' + e.id, title: 'Événement à valider', body: e.title, url: '/admin', at: e.createdAt }))
   if (user.role === 'admin') (d.withdrawals || []).filter((w) => w.status === 'pending')
     .forEach((w) => out.push({ id: 'wd-' + w.id, title: 'Retrait à traiter', body: `${fcfa(w.amount)} · ${w.number}`, url: '/admin', at: w.at }))
+  if (user.role === 'admin') pendingAnnouncements(d)
+    .forEach((n) => out.push({ id: 'app-n-' + n.id, title: 'Notification à approuver', body: n.title, url: '/admin', at: n.at }))
   for (const w of (d.withdrawals || []).filter((x) => x.ownerId === user.id && (x.status === 'paid' || x.status === 'rejected') && x.doneAt > Date.now() - 3 * 864e5))
     out.push({ id: 'wdo-' + w.id, title: w.status === 'paid' ? 'Retrait envoyé' : 'Retrait refusé', body: `${fcfa(w.amount)}${w.note ? ' · ' + w.note : ''}`, url: '/portefeuille', at: w.doneAt })
   for (const e of (d.events || []).filter((x) => x.ownerId === user.id && x.status === 'rejected'))
@@ -950,6 +954,16 @@ export async function resendAnnouncement(admin, id) {
     const r = await fetch('/api/notify', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ title: n.title, body: n.body, url: n.url }) })
     return r.ok ? await r.json() : { sent: 0, error: true }
   } catch { return { sent: 0, error: true } }
+}
+/** Notifications d'organisateurs en attente de l'accord de l'équipe. */
+export const pendingAnnouncements = (d) => (d.notifications || []).filter((n) => n.pending)
+/** Accepte une notification d'organisateur : elle apparaît dans la cloche et part sur les téléphones abonnés. */
+export async function approveAnnouncement(admin, id) {
+  requireAdmin(admin)
+  if (REMOTE) { must(await supabase.from('notifications').update({ pending: false, created_at: new Date().toISOString() }).eq('id', id).eq('pending', true).select()); return refresh() }
+  const n = db.notifications.find((x) => x.id === id)
+  if (n) { n.pending = false; n.at = Date.now() }
+  save()
 }
 /** Supprime une annonce de l'app (les notifications déjà reçues sur un téléphone ne peuvent plus être rappelées). */
 export async function deleteNotification(admin, id) {
@@ -1470,7 +1484,7 @@ export const candidateEditableInfo = (c) => (c.status === 'draft' || c.status ==
 export function candidateVoteLog(d, candidateId) {
   const asc = (d.contestVotes || []).filter((v) => v.candidateId === candidateId && v.status === 'paid').sort((a, b) => a.at - b.at)
   let run = 0
-  return asc.map((v) => { const before = run; run += v.qty; return { id: v.id, at: v.at, qty: v.qty, amount: v.amount, before, after: run, phone: v.voterPhone || '', method: v.method } }).reverse()
+  return asc.map((v) => { const before = run; run += v.qty; return { id: v.id, at: v.at, qty: v.qty, amount: v.amount, before, after: run, phone: v.voterPhone || '', method: v.method, simulated: !!v.simulated } }).reverse()
 }
 export const candidateVotes = (d, candidateId) => (REMOTE ? d.tally?.[candidateId] || 0 : (d.contestVotes || []).filter((v) => v.candidateId === candidateId && v.status === 'paid').reduce((t, v) => t + v.qty, 0))
 /** Classement visible ? (l'organisateur et l'équipe le voient toujours) */
@@ -1786,8 +1800,8 @@ export const myTickets = (d, user) => (user ? (d.tickets || []).filter((t) => t.
 export const eventTickets = (d, id) => (d.tickets || []).filter((t) => t.eventId === id && (t.status === 'valid' || t.status === 'used'))
 export function eventMoney(d, id) {
   const v = eventTickets(d, id)
-  const gross = v.reduce((t, x) => t + x.price, 0)
-  const net = Math.round(v.reduce((t, x) => t + x.price * (1 - x.commissionPct / 100), 0))
+  const gross = v.reduce((t, x) => t + (x.simulated ? 0 : x.price), 0)
+  const net = Math.round(v.reduce((t, x) => t + (x.simulated ? 0 : x.price) * (1 - x.commissionPct / 100), 0))
   const paid = (d.eventPayouts || []).filter((x) => x.eventId === id).reduce((t, x) => t + x.amount, 0)
   return { sold: v.length, entered: v.filter((x) => x.status === 'used').length, gross, net, commission: gross - net, paid, due: Math.max(0, net - paid) }
 }

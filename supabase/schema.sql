@@ -2106,3 +2106,169 @@ grant execute on function public.admin_ban_member(uuid, boolean, text) to authen
 grant update on public.notifications to authenticated;
 drop policy if exists "notifications: maj admin" on public.notifications;
 create policy "notifications: maj admin" on public.notifications for update using (public.is_admin()) with check (public.is_admin());
+
+-- ============================================================
+-- v1.28 : corrections avant l'encaissement réel
+--  1) les paiements simulés (votes, billets) ne comptent plus dans le portefeuille
+--  2) un paiement confirmé en retard est toujours honoré
+--  3) les notifications des organisateurs attendent l'accord de l'équipe
+-- Un paiement réel porte toujours une référence opérateur (provider_ref) ; un paiement simulé n'en a jamais.
+-- ============================================================
+
+-- 1) Portefeuille : argent réellement encaissé seulement.
+create or replace function public._wallet(p_user uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare s public.settings%rowtype; earned bigint := 0; manual bigint; paid bigint; pend bigint;
+begin
+  select * into s from public.settings where id = 1;
+  select coalesce(sum(x.net), 0) into earned
+  from (
+    select round(sum(t.price * (1 - t.commission_pct / 100.0)))::bigint as net
+      from public.events e join public.tickets t on t.event_id = e.id and t.status in ('valid','used') and t.provider_ref is not null
+      where e.owner_id = p_user and e.status in ('live','closed') group by e.id
+    union all
+    select round(sum(v.amount * (1 - v.commission_pct / 100.0)))::bigint
+      from public.contests c join public.contest_votes v on v.contest_id = c.id and v.status = 'paid' and v.provider_ref is not null
+      where c.owner_id = p_user and c.status in ('live','closed') group by c.id
+  ) x;
+  select coalesce((select sum(p.amount) from public.event_payouts p join public.events e on e.id = p.event_id where e.owner_id = p_user), 0)
+       + coalesce((select sum(p.amount) from public.contest_payouts p join public.contests c on c.id = p.contest_id where c.owner_id = p_user), 0) into manual;
+  select coalesce(sum(amount) filter (where status = 'paid'), 0), coalesce(sum(amount) filter (where status = 'pending'), 0) into paid, pend
+    from public.withdrawals where owner_id = p_user;
+  return jsonb_build_object('earned', earned, 'unlocked', earned, 'paid', paid + manual, 'pending', pend,
+    'available', greatest(0, earned - paid - manual - pend), 'next_unlock', null, 'hold_hours', s.payout_hold_hours, 'min_withdrawal', s.min_withdrawal);
+end $$;
+revoke execute on function public._wallet(uuid) from public, anon, authenticated;
+
+create or replace function public.contest_money(p_contest uuid) returns table (votes bigint, gross bigint, net bigint, paid bigint)
+language sql stable security definer set search_path = public as $$
+  select coalesce(sum(v.qty), 0)::bigint,
+         coalesce(sum(v.amount) filter (where v.provider_ref is not null), 0)::bigint,
+         coalesce(round(sum(v.amount * (1 - v.commission_pct / 100.0)) filter (where v.provider_ref is not null)), 0)::bigint,
+         (select coalesce(sum(p.amount), 0) from public.contest_payouts p where p.contest_id = p_contest)::bigint
+  from public.contest_votes v
+  where v.contest_id = p_contest and v.status = 'paid' and (public.contest_owner(p_contest) or public.is_admin());
+$$;
+
+-- Un retrait demandé avant cette correction ne peut plus être confirmé s'il dépasse l'argent réellement encaissé.
+create or replace function public.process_withdrawal(p_id uuid, p_paid boolean, p_note text) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_owner uuid; w jsonb;
+begin
+  if not public.is_admin() then raise exception 'Réservé à l''équipe VibeStore.'; end if;
+  if not p_paid and length(trim(coalesce(p_note, ''))) < 3 then raise exception 'Explique en une phrase pourquoi le retrait est refusé.'; end if;
+  select owner_id into v_owner from public.withdrawals where id = p_id and status = 'pending' for update;
+  if not found then raise exception 'Ce retrait est déjà traité.'; end if;
+  if p_paid then
+    w := public._wallet(v_owner);
+    if (w->>'earned')::bigint < (w->>'paid')::bigint + (w->>'pending')::bigint then
+      raise exception 'Le solde réellement encaissé ne couvre pas ce retrait. Refuse-le ou vérifie les ventes.';
+    end if;
+  end if;
+  update public.withdrawals set status = case when p_paid then 'paid' else 'rejected' end, note = left(trim(coalesce(p_note, '')), 200), processed_at = now()
+    where id = p_id;
+end $$;
+revoke execute on function public.process_withdrawal(uuid, boolean, text) from public, anon;
+grant execute on function public.process_withdrawal(uuid, boolean, text) to authenticated;
+
+-- Une fois le paiement réel activé, les votes d'essai sortent du classement.
+create or replace function public.contest_tally() returns table (contest_id uuid, candidate_id uuid, votes bigint)
+language sql stable security definer set search_path = public as $$
+  select v.contest_id, v.candidate_id, sum(v.qty)::bigint
+  from public.contest_votes v join public.contests c on c.id = v.contest_id
+  where v.status = 'paid'
+    and (v.provider_ref is not null or exists (select 1 from public.settings where id = 1 and demo_payments))
+    and (c.status in ('live','closed') or c.owner_id = auth.uid() or public.is_admin())
+    and (c.show_ranking or c.status = 'closed' or c.phase in ('results','ended') or c.owner_id = auth.uid() or public.is_admin())
+  group by v.contest_id, v.candidate_id;
+$$;
+grant execute on function public.contest_tally() to anon, authenticated;
+
+-- 2) Paiement confirmé en retard : une commande déjà classée « échouée » redevient payée si l'opérateur confirme.
+--    L'inverse est impossible : une commande payée n'est jamais annulée ici.
+create or replace function public.finalize_order(p_ref text, p_ok boolean) returns integer
+language plpgsql security definer set search_path = public as $$
+declare n integer; m integer; k integer;
+begin
+  update public.purchases set status = case when p_ok then 'paid' else 'failed' end
+    where provider_ref = p_ref and (status = 'pending' or (p_ok and status = 'failed'));
+  get diagnostics n = row_count;
+  update public.contest_votes set status = case when p_ok then 'paid' else 'failed' end
+    where provider_ref = p_ref and (status = 'pending' or (p_ok and status = 'failed'));
+  get diagnostics m = row_count;
+  update public.tickets set status = case when p_ok then 'valid' else 'failed' end
+    where provider_ref = p_ref and (status = 'pending' or (p_ok and status = 'failed'));
+  get diagnostics k = row_count;
+  return n + m + k;
+end $$;
+revoke execute on function public.finalize_order(text, boolean) from public, anon, authenticated;
+grant execute on function public.finalize_order(text, boolean) to service_role;
+
+-- 3) Notifications des organisateurs : en attente (invisibles et non envoyées) jusqu'à l'accord de l'équipe.
+alter table public.notifications add column if not exists pending boolean not null default false;
+drop policy if exists "notifications: lecture publique" on public.notifications;
+create policy "notifications: lecture publique" on public.notifications for select using (
+  public.is_admin()
+  or (not pending and (
+    auth.uid() is null
+    or created_at >= coalesce((select p.created_at from public.profiles p where p.id = auth.uid()), '-infinity'::timestamptz)
+  ))
+);
+
+create or replace function public._auto_notify_pending() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.auto and not public.is_admin() then new.pending := true; end if;
+  return new;
+end $$;
+drop trigger if exists notifications_auto_pending on public.notifications;
+create trigger notifications_auto_pending before insert on public.notifications for each row execute function public._auto_notify_pending();
+
+create or replace function public._push_hook() returns trigger
+language plpgsql security definer set search_path = public, extensions as $$
+declare sec text; base text;
+begin
+  if not new.auto or new.pending then return new; end if;
+  if tg_op = 'UPDATE' and not old.pending then return new; end if;
+  select value into sec from public.private_config where key = 'push_hook_secret';
+  select value into base from public.private_config where key = 'site_url';
+  if sec is null then return new; end if;
+  begin
+    perform net.http_post(
+      url := coalesce(base, 'https://www.vibestore-distr.store') || '/api/notify-hook',
+      body := jsonb_build_object('title', new.title, 'body', new.body, 'url', new.url),
+      headers := jsonb_build_object('Content-Type', 'application/json', 'x-hook-secret', sec)
+    );
+  exception when others then null;  -- un envoi raté ne doit jamais bloquer la publication
+  end;
+  return new;
+end $$;
+drop trigger if exists notifications_push_hook on public.notifications;
+create trigger notifications_push_hook after insert or update of pending on public.notifications for each row execute function public._push_hook();
+
+-- 4) « Terminer l'événement » était refusé par le garde-fou des événements.
+create or replace function public.events_guard() returns trigger language plpgsql as $$
+begin
+  if public.is_admin() or coalesce(auth.role(), '') = 'service_role' or coalesce(current_setting('vibestore.finish_rpc', true), '') = '1' then return new; end if;
+  if new.owner_id <> old.owner_id then raise exception 'Le propriétaire ne peut pas être changé.'; end if;
+  if new.status <> old.status and not (old.status in ('draft','rejected','pending') and new.status = 'live') then
+    raise exception 'Seule l''équipe VibeStore peut clôturer ou suspendre un événement.';
+  end if;
+  if new.status = 'live' and old.status <> 'live' then
+    if new.ends_at <= now() then raise exception 'La fin de l''événement doit être dans le futur.'; end if;
+    if not exists (select 1 from public.ticket_types t where t.event_id = new.id) then raise exception 'Ajoute au moins un type de billet.'; end if;
+  end if;
+  return new;
+end $$;
+create or replace function public.finish_event(p_event uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare ev public.events;
+begin
+  select * into ev from public.events where id = p_event;
+  if not found then raise exception 'Événement introuvable.'; end if;
+  if not (ev.owner_id = auth.uid() or public.is_admin()) then raise exception 'Cet événement n''est pas à toi.'; end if;
+  if ev.status <> 'live' then raise exception 'Seul un événement publié peut être terminé.'; end if;
+  perform set_config('vibestore.finish_rpc', '1', true);
+  update public.events set status = 'closed' where id = p_event;
+  perform set_config('vibestore.finish_rpc', '', true);
+end $$;

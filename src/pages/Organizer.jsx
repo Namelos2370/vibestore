@@ -24,7 +24,7 @@ function VoteLog({ x }) {
           <ul className="vlist">
             {log.map((v) => (
               <li key={v.id}>
-                <div className="vtop"><b>+ {v.qty} vote{v.qty > 1 ? 's' : ''}</b><b>{fcfa(v.amount)}</b></div>
+                <div className="vtop"><b>+ {v.qty} vote{v.qty > 1 ? 's' : ''}</b><b>{v.simulated ? 'Vote d’essai' : fcfa(v.amount)}</b></div>
                 <div className="vrow"><span>Avant</span><b>{v.before}</b><span className="varrow" aria-hidden="true">→</span><span>Après</span><b>{v.after}</b></div>
                 <div className="vmeta"><span>{dFull(v.at)} à {tFull(v.at)}</span><span>Numéro : <b>{fmtPhone(v.phone)}</b></span></div>
               </li>

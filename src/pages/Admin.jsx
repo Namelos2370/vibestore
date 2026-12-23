@@ -8,7 +8,7 @@ import AdminEvents from './AdminEvents'
 import AdminOrganizers from './AdminOrganizers'
 import AdminWithdrawals from './AdminWithdrawals'
 import LyricsEditor from '../components/LyricsEditor'
-import { trackAudioUrl, announce, resendAnnouncement, moderationComments, setCommentStatus, deleteComment } from '../lib/store'
+import { trackAudioUrl, announce, resendAnnouncement, pendingAnnouncements, approveAnnouncement, moderationComments, setCommentStatus, deleteComment } from '../lib/store'
 import { mmss } from '../lib/store'
 
 const COLORS = ['#8B5CF6', '#22D3C5', '#F472B6', '#F59E0B', '#60A5FA']
@@ -309,6 +309,8 @@ function CatalogManager({ admin, onSheet, mode = 'artists' }) {
 
 function AnnounceForm({ admin }) {
   const db = useDb()
+  const waiting = pendingAnnouncements(db)
+  const published = db.notifications.filter((n) => !n.pending)
   const [f, setF] = useState({ title: '', body: '', url: '/' })
   const [err, setErr] = useState('')
   const [ok, setOk] = useState('')
@@ -332,10 +334,25 @@ function AnnounceForm({ admin }) {
       {err && <p className="err" role="alert">{err}</p>}
       {ok && <p className="ok" role="status">{ok}</p>}
       <button className="btn buy" type="submit" disabled={busy}>{busy ? 'Envoi…' : 'Envoyer'}</button>
+      {waiting.length > 0 && (
+        <>
+          <h3>À approuver <span className="mcount">{waiting.length}</span></h3>
+          <p className="muted small">Notifications créées par les organisateurs. Personne ne les voit tant que tu ne les as pas envoyées.</p>
+          <ul className="tracks">
+            {waiting.map((n) => (
+              <li key={n.id} className="row wrap mrow">
+                <div className="tmeta grow"><b>{n.title}</b><span>{n.body ? n.body + ' · ' : ''}{new Date(n.at).toLocaleDateString('fr-FR')}</span></div>
+                <button className="btn small buy" type="button" onClick={() => { setErr(''); setOk(''); approveAnnouncement(admin, n.id).then(() => setOk('Notification approuvée et envoyée.')).catch((x) => setErr(x.message)) }}>Envoyer</button>
+                <button className="btn small ghost danger" type="button" onClick={() => deleteNotification(admin, n.id).catch((x) => setErr(x.message))}>Refuser</button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <h3>Annonces publiées</h3>
-      {db.notifications.length === 0 && <p className="muted small">Aucune annonce.</p>}
+      {published.length === 0 && <p className="muted small">Aucune annonce.</p>}
       <ul className="tracks">
-        {db.notifications.map((n) => (
+        {published.map((n) => (
           <li key={n.id} className="row wrap mrow">
             <div className="tmeta grow"><b>{n.title}</b><span>{n.body ? n.body + ' · ' : ''}{new Date(n.at).toLocaleDateString('fr-FR')}</span></div>
             <button className="btn small ghost" type="button" onClick={() => window.confirm('Relancer cette annonce ? Elle remonte en tête de la cloche et repart en notification sur les téléphones abonnés.') && (async () => { setErr(''); setOk(''); try { const r = await resendAnnouncement(admin, n.id); setOk(r && r.error ? 'Annonce remise en tête de la cloche. L’envoi sur les téléphones n’est pas configuré.' : `Annonce relancée. Envoyée à ${r.sent || 0} appareil(s).`) } catch (x) { setErr(x.message) } })()}>Relancer</button>

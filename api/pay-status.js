@@ -17,6 +17,8 @@ export default async function handler(req, res) {
     const st = await checkStatus(ref)
     if (st !== 'pending') { await finalize(ref, st === 'paid'); rows = await get() }
   }
-  const status = rows.every((r) => r.status === 'paid') ? 'paid' : rows.some((r) => r.status === 'pending') ? 'pending' : 'failed'
+  // un billet payé a le statut « valid » (puis « used » une fois scanné)
+  const isPaid = (r) => ['paid', 'valid', 'used'].includes(r.status)
+  const status = rows.every(isPaid) ? 'paid' : rows.some((r) => r.status === 'pending') ? 'pending' : 'failed'
   return res.status(200).json({ status })
 }

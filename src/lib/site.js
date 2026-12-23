@@ -14,7 +14,7 @@ export const SITE = {
   rccm: env.VITE_RCCM || 'CM-NSI-02-2025-A10-01595',
   niu: env.VITE_NIU || '',
   address: env.VITE_ADDRESS || 'Yaoundé, Cameroun',
-  legalVersion: '22 novembre 2026',
+  legalVersion: '23 décembre 2026',
   ogImage: '/og-image.jpg',
 }
 export const contactHref = () =>
