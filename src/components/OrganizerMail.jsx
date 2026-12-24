@@ -21,12 +21,15 @@ export default function OrganizerMail({ admin }) {
   const inAud = (people || []).filter((p) => audience === 'all' || p[audience])
   const n = kind === 'promo' ? inAud.filter((p) => p.promo).length : inAud.length
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
+  // lien sans texte : texte par défaut ; « www.… » ou « site.com » : https:// ajouté
+  const raw = f.ctaUrl.trim()
+  const url = !raw || raw.startsWith('/') || /^[a-z]+:/i.test(raw) ? raw : 'https://' + raw
+  const mail = { ...f, ctaUrl: url, ctaLabel: url ? f.ctaLabel.trim() || 'En savoir plus' : '' }
   const miss = [
     f.subject.trim().length < 3 && 'écris un objet',
     f.body.trim().length < 10 && 'écris un message (10 caractères au moins)',
-    !f.ctaLabel.trim() && f.ctaUrl.trim() && 'écris le texte du bouton, ou efface le lien',
     f.ctaLabel.trim() && !f.ctaUrl.trim() && 'ajoute le lien du bouton, ou efface son texte',
-    f.ctaUrl.trim() && !/^(\/$|\/[^/\s]\S*$|https:\/\/\S+$)/.test(f.ctaUrl.trim()) && 'le lien doit commencer par https:// ou par /',
+    url && !/^(\/$|\/[^/\s]\S*$|https:\/\/\S+$)/.test(url) && 'le lien doit commencer par https:// ou par /',
   ].filter(Boolean)
   const ready = !miss.length
 
@@ -42,11 +45,11 @@ export default function OrganizerMail({ admin }) {
     try { await fn() } catch (e) { setMsg({ ok: false, t: e.message }) }
     setBusy(''); load()
   }
-  const test = () => go('Test…', async () => { const r = await mailTest(admin, { kind, ...f }); setMsg({ ok: true, t: `Test envoyé à ${r.to}.` }) })
+  const test = () => go('Test…', async () => { const r = await mailTest(admin, { kind, ...mail }); setMsg({ ok: true, t: `Test envoyé à ${r.to}.` }) })
   function submit(e) {
     e.preventDefault()
     if (!window.confirm(`Envoyer « ${f.subject.trim()} » à ${n} organisateur${s(n)} ? Un e-mail envoyé ne peut pas être repris.`)) return
-    go('Envoi…', async () => { const c = await createCampaign(admin, { kind, audience, ...f }); setF(VIDE); await send(c.id) })
+    go('Envoi…', async () => { const c = await createCampaign(admin, { kind, audience, ...mail }); setF(VIDE); await send(c.id) })
   }
   return (
     <section className="panel">
@@ -60,7 +63,7 @@ export default function OrganizerMail({ admin }) {
         <label className="field"><span>Objet</span><input id="msub" value={f.subject} onChange={set('subject')} maxLength={120} required /></label>
         <label className="field"><span>Message</span><textarea id="mbody" rows={7} value={f.body} onChange={set('body')} maxLength={4000} required placeholder="« Bonjour » et le nom sont ajoutés automatiquement." /></label>
         <div className="row wrap">
-          <label className="field grow"><span>Texte du bouton (facultatif)</span><input id="mcta" value={f.ctaLabel} onChange={set('ctaLabel')} maxLength={40} placeholder="Ouvrir mon tableau de bord" /></label>
+          <label className="field grow"><span>Texte du bouton (facultatif)</span><input id="mcta" value={f.ctaLabel} onChange={set('ctaLabel')} maxLength={40} placeholder="En savoir plus" /></label>
           <label className="field grow"><span>Lien du bouton</span><input id="murl" value={f.ctaUrl} onChange={set('ctaUrl')} maxLength={500} autoCapitalize="none" placeholder="/tableau-de-bord" /></label>
         </div>
         {people && <p><b>{n} destinataire{s(n)}</b>{kind === 'promo' && inAud.length > n && <span className="muted small"> · {inAud.length - n} n’{inAud.length - n > 1 ? 'ont' : 'a'} pas accepté les promotions</span>}</p>}
