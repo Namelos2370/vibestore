@@ -133,6 +133,7 @@ export function Privacy() {
         <li>Créer et sécuriser ton compte, et te permettre d’acheter et d’écouter (exécution du service).</li>
         <li>Traiter les paiements, gérer les reversements aux artistes et respecter nos obligations comptables.</li>
         <li>T’envoyer des annonces et notifications, seulement si tu les as activées.</li>
+        <li>Si tu organises un concours ou un événement : t’écrire par e-mail pour les informations utiles à ton activité. Les offres et promotions ne te sont envoyées <b>que si tu les acceptes</b>, et chaque e-mail contient un lien pour arrêter.</li>
         <li>Mesurer l’audience du site pour l’améliorer, <b>uniquement si tu acceptes</b> les cookies de mesure d’audience.</li>
         <li>Prévenir la fraude et les abus (sécurité).</li>
           <li>Corriger les pannes : si une page plante, nous enregistrons le message d’erreur, la page et le type d’appareil, sans ton nom.</li>
@@ -144,7 +145,7 @@ export function Privacy() {
         <li><b>Supabase</b> : base de données, authentification et stockage des fichiers.</li>
         <li><b>Vercel</b> : hébergement du site.</li>
         <li><b>GuTouch / InTouch</b> : paiement Mobile Money.</li>
-        <li><b>Brevo</b> : envoi des e-mails du service (confirmation d’adresse, mot de passe, confirmation d’achat).</li>
+        <li><b>Brevo</b> : envoi des e-mails du service (confirmation d’adresse, mot de passe, confirmation d’achat) et des messages aux organisateurs.</li>
           <li><b>Cloudflare Turnstile</b> (si activé) : vérification anti-robot à la connexion et à l’inscription.</li>
         <li><b>Outil de mesure d’audience</b> (si activé et accepté) : statistiques de visite.</li>
         <li><b>YouTube</b> (mode « confidentialité renforcée ») : lecture des clips ou publicités intégrés depuis YouTube.</li>

@@ -28,6 +28,7 @@ const Wallet = lazy(() => import('./pages/Wallet'))
 import { Splash } from './components/BlueEnergy'
 import CookieBanner from './components/CookieBanner'
 const NotFound = lazy(() => import('./pages/NotFound'))
+const Unsubscribe = lazy(() => import('./pages/Unsubscribe'))
 const Terms = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Terms })))
 const Privacy = lazy(() => import('./pages/Legal').then((m) => ({ default: m.Privacy })))
 
@@ -64,6 +65,7 @@ export default function App() {
             <Route path="compte" element={<Account />} />
             <Route path="studio" element={<Suspense fallback={<div className="empty">Chargement…</div>}><Studio /></Suspense>} />
             <Route path="admin" element={<Suspense fallback={<div className="empty">Chargement…</div>}><Admin /></Suspense>} />
+            <Route path="desabonnement" element={<Unsubscribe />} />
             <Route path="conditions" element={<Terms />} />
             <Route path="confidentialite" element={<Privacy />} />
             <Route path="*" element={<NotFound />} />

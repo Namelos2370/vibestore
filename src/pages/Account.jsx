@@ -6,7 +6,7 @@ import { openCookieSettings } from '../components/CookieBanner'
 import { SITE } from '../lib/site'
 import Captcha from '../components/Captcha'
 import { ThemeSwitch } from '../components/Layout'
-import { useDb, useUser, signOut, updateMyProfile, changeMyPassword, myActivity, walletOf, enablePush, pushSupport, fcfa, signIn, signUp, trialDaysLeft, useRecovery, sendPasswordReset, setNewPassword, deleteMyAccount, myTickets } from '../lib/store'
+import { useDb, useUser, signOut, updateMyProfile, changeMyPassword, myActivity, walletOf, enablePush, pushSupport, fcfa, signIn, signUp, trialDaysLeft, useRecovery, sendPasswordReset, setNewPassword, deleteMyAccount, myTickets, setMyPromo } from '../lib/store'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 // Anti-spam : champ piège, délai minimum de remplissage, limite de tentatives
@@ -96,6 +96,7 @@ function MyAccount({ user, nav }) {
   async function saveProfile(e) { e.preventDefault(); try { await updateMyProfile(user, { name, city }); say('p', true, 'Profil enregistré.') } catch (x) { say('p', false, x.message) } }
   async function savePw(e) { e.preventDefault(); try { await changeMyPassword(pw); setPw(''); say('w', true, 'Mot de passe modifié.') } catch (x) { say('w', false, x.message) } }
   async function notif() { try { await enablePush(); setPush('granted'); say('n', true, 'Notifications activées sur cet appareil.') } catch (x) { say('n', false, x.message) } }
+  async function promo(ok) { try { await setMyPromo(user, ok); say('m', true, ok ? 'Tu recevras nos offres par e-mail.' : 'Tu ne recevras plus d’offres par e-mail.') } catch (x) { say('m', false, x.message) } }
   const mail = (subject) => `mailto:${SITE.contactEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`Compte : ${user.email}\n\n`)}`
   return (
     <>
@@ -173,6 +174,8 @@ function MyAccount({ user, nav }) {
           {push === 'granted' ? <p className="ok">Activées sur cet appareil.</p> : push === 'denied' ? <p className="muted small">Bloquées : autorise-les dans les réglages de ton navigateur.</p> : <button className="btn ghost" type="button" onClick={notif}>Activer les notifications</button>}
           <Msg k="n" />
           <p className="muted small"><Link to="/notifications">Voir mes notifications</Link></p>
+          <label className="row" style={{ gap: 10, alignItems: 'flex-start', marginTop: 16, flexWrap: 'nowrap' }}><input id="promo" type="checkbox" checked={!!user.promoOk} onChange={(e) => promo(e.target.checked)} style={{ marginTop: 4, flex: 'none' }} /><span>Recevoir les offres et conseils de VibeStore par e-mail</span></label>
+          <Msg k="m" />
         </section>
       )}
 

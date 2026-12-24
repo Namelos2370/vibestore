@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useDb, organizerRows, contestState, eventState, fcfa } from '../lib/store'
 import { Empty } from '../components/ui'
+import OrganizerMail from '../components/OrganizerMail'
 import { stateLabel, evStateLabel, fmtDate } from '../components/contest'
 import { MemberActions } from './AdminMembers'
 import { Row as ContestRow } from './AdminContests'
@@ -116,6 +117,8 @@ export default function AdminOrganizers({ admin, onGo }) {
           <button className="btn small ghost" type="button" onClick={() => onGo('retraits')}>Retraits</button>
         </div>
       </section>
+
+      <OrganizerMail admin={admin} />
 
       <section className="panel">
         <h3>Organisateurs ({list.length})</h3>

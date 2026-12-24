@@ -4,9 +4,10 @@
 import nodemailer from 'nodemailer'
 import { SB_URL, env, serviceHeaders } from './_gutouch.js'
 
-const SITE = (process.env.PUBLIC_URL || 'https://www.vibestore-distr.store').replace(/\/$/, '')
-const REPLY = process.env.MAIL_REPLY_TO || 'contactvibstore237@gmail.com'
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+export const SITE = (process.env.PUBLIC_URL || 'https://www.vibestore-distr.store').replace(/\/$/, '')
+export const FROM = process.env.MAIL_FROM || 'VibeStore <no-reply@vibestore-distr.store>'
+export const REPLY = process.env.MAIL_REPLY_TO || 'contactvibstore237@gmail.com'
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const line = (s) => String(s ?? '').replace(/[\r\n]+/g, ' ').trim()
 const fcfa = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' FCFA'
 const when = (t) => new Date(t).toLocaleString('fr-FR', { timeZone: 'Africa/Douala', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -62,11 +63,11 @@ export async function buildReceipt(ref) {
   }
 }
 
-function transport(user, pass) {
+export function transport(user, pass) {
   const port = Number(process.env.SMTP_PORT || 587)
   return nodemailer.createTransport({ host: process.env.SMTP_HOST || 'smtp-relay.brevo.com', port, secure: port === 465, requireTLS: port === 587, auth: { user, pass }, connectionTimeout: 5000, greetingTimeout: 5000, socketTimeout: 8000 })
 }
-const smtp = () => [String(process.env.SMTP_USER || '').trim(), String(process.env.SMTP_PASS || '').trim()]
+export const smtp = () => [String(process.env.SMTP_USER || '').trim(), String(process.env.SMTP_PASS || '').trim()]
 
 /** Prévient l'équipe d'une panne du serveur. Ne lève jamais d'erreur. */
 export async function sendAlert(msg) {

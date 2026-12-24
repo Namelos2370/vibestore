@@ -410,7 +410,7 @@ const mapSettings = (s) => ({
 })
 const mapProfile = (p, email) => ({
   id: p.id, email: p.email || email, name: p.name, role: p.role, artistStatus: p.role === 'artist' ? 'approved' : 'none',
-  createdAt: ms(p.created_at), trialEndsAt: ms(p.trial_ends_at), city: p.city || '', blocked: !!p.blocked, banned: !!p.banned, blockedReason: p.blocked_reason || '',
+  createdAt: ms(p.created_at), trialEndsAt: ms(p.trial_ends_at), city: p.city || '', blocked: !!p.blocked, banned: !!p.banned, blockedReason: p.blocked_reason || '', promoOk: !!p.promo_ok, promoAsked: !('promo_ok' in p) || !!p.promo_at,
 })
 
 /* Copie locale (sans réseau) : permet d'ouvrir « Ma musique » et d'écouter les sons enregistrés hors ligne. */
@@ -943,6 +943,62 @@ export async function loadSiteErrors(admin) {
 export async function resolveSiteError(admin, fingerprint) {
   requireAdmin(admin)
   if (REMOTE) must(await supabase.from('app_errors').update({ resolved: true }).eq('fingerprint', fingerprint).select())
+}
+
+/* ---------- E-mails aux organisateurs ---------- */
+/** Accord de la personne pour recevoir les offres par e-mail (retirable à tout moment). */
+export async function setMyPromo(user, ok) {
+  if (!user) throw new Error('Connecte-toi.')
+  if (REMOTE) { must(await supabase.rpc('set_my_promo', { p_ok: !!ok })); return refresh() }
+  const u = db.users.find((x) => x.id === user.id)
+  if (u) { u.promoOk = !!ok; u.promoAsked = true; save() }
+}
+export async function stopPromo(token) {
+  if (!/^[0-9a-f-]{36}$/i.test(token || '')) throw new Error('Ce lien n’est pas valide.')
+  if (REMOTE && !must(await supabase.rpc('stop_promo', { p_token: token }))) throw new Error('Ce lien n’est plus valide.')
+}
+/** Destinataires possibles : organisateurs actifs avec une vraie adresse ; pour une promotion, seulement ceux qui ont accepté. */
+export async function mailAudience(admin) {
+  requireAdmin(admin)
+  const ok = new Set(REMOTE ? (await allRows(() => supabase.from('profiles').select('id').eq('promo_ok', true).order('id'))).data.map((x) => x.id) : db.users.filter((u) => u.promoOk).map((u) => u.id))
+  return organizerRows(db).filter((o) => !o.blocked && /@/.test(o.email) && !/@artistes\./i.test(o.email)).map((o) => ({ id: o.id, contest: o.contests.length > 0, event: o.events.length > 0, promo: ok.has(o.id) }))
+}
+async function mailApi(action, body) {
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) throw new Error('Connecte-toi.')
+  let r
+  try { r = await fetch(`/api/notify?action=${action}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify(body) }) } catch { throw new Error('Connexion impossible. Vérifie ton réseau.') }
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok) throw new Error(j.error || 'Envoi impossible.')
+  return j
+}
+export async function mailTest(admin, m) {
+  requireAdmin(admin)
+  return REMOTE ? mailApi('mail-test', m) : { to: admin.email }
+}
+export async function createCampaign(admin, m) {
+  requireAdmin(admin)
+  if (!REMOTE) return { id: 'demo', total: 0 }
+  return must(await supabase.rpc('admin_create_campaign', { p_kind: m.kind, p_audience: m.audience, p_subject: m.subject, p_body: m.body, p_cta_label: m.ctaLabel || '', p_cta_url: m.ctaUrl || '' }))
+}
+/** Envoie par petits lots jusqu'à la fin, ou jusqu'à ce que le service d'e-mails s'arrête. */
+export async function runCampaign(admin, id, onStep) {
+  requireAdmin(admin)
+  if (!REMOTE) return { sent: 0, failed: 0, stopped: '' }
+  let sent = 0, failed = 0
+  for (;;) {
+    const j = await mailApi('mail', { id })
+    sent += j.sent; failed += j.failed; onStep && onStep(sent)
+    if (j.done || j.stopped) return { sent, failed, stopped: j.stopped }
+  }
+}
+export async function loadCampaigns(admin) {
+  requireAdmin(admin)
+  return REMOTE ? must(await supabase.rpc('admin_campaigns')) : []
+}
+export async function retryCampaign(admin, id) {
+  requireAdmin(admin)
+  if (REMOTE) must(await supabase.rpc('admin_retry_campaign', { p_id: id }))
 }
 
 /* ---------- Notifications ---------- */

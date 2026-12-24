@@ -6,6 +6,7 @@ import {
 } from '../lib/store'
 import { stateLabel, evStateLabel, fmtDate } from '../components/contest'
 import Mascot from '../components/Mascot'
+import PromoConsent from '../components/PromoConsent'
 
 const DAY = 86400000
 const dayStart = (t) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }
@@ -180,6 +181,7 @@ export default function OrganizerDashboard() {
         </section>
       )}
 
+      {!nothing && <PromoConsent user={user} />}
     </>
   )
 }
