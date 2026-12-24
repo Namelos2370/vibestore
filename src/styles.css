@@ -916,3 +916,5 @@ h1, .h1, h2, .brand { font-weight: 700; }
 .captcha{margin:4px 0 12px;min-height:65px}
 .crash{padding:48px 16px}
 .crash p{margin:12px 0 20px}
+
+header.sheethead{flex-direction:row;padding-bottom:12px}header.sheethead h2{margin:0}

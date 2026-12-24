@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { usePageMeta } from '../lib/seo'
-import { useDb, useUser, contestsOn, contestCandidates, contestState, votingOpen, registrationOpen, submitApplication, contestResults, rankingVisible, castVotes, payVotes, livePayments, fcfa, VOTE_PACKS, candBib } from '../lib/store'
+import { useDb, useUser, contestsOn, contestCandidates, contestState, votingOpen, registrationOpen, submitApplication, contestResults, rankingVisible, castVotes, payVotes, livePayments, payMethods, fcfa, VOTE_PACKS, candBib } from '../lib/store'
 import { Empty } from '../components/ui'
 import Mascot, { PageHead } from '../components/Mascot'
 import { Pic, stateLabel, fmtDate } from '../components/contest'
@@ -19,7 +19,7 @@ function Confetti() {
 function VotePanel({ c, cand, onClose }) {
   const db = useDb()
   const user = useUser()
-  const methods = db.settings.paymentMethods.filter((m) => m.enabled)
+  const methods = payMethods(db)
   const [qty, setQty] = useState(5)
   const [method, setMethod] = useState('')
   const [phone, setPhone] = useState('')

@@ -148,5 +148,5 @@ export async function startTransaction({ ref, amount, phone, method, email, name
   const t = await r.text()
   let j = {}; try { j = JSON.parse(t) } catch { /* texte brut */ }
   console.log('[gutouch transaction]', r.status, t.slice(0, 300))
-  return { ok: r.ok, http: r.status, json: j, status: r.ok ? readStatus(j) : 'failed' }
+  return { ok: r.ok, http: r.status, json: j, raw: t.slice(0, 1000), status: r.ok ? readStatus(j) : 'failed' }
 }

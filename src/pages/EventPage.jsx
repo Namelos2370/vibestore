@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Mascot from '../components/Mascot'
 import { usePageMeta } from '../lib/seo'
-import { useDb, useUser, ticketsOn, eventState, eventTypes, typeLeft, ticketsOpen, livePayments, buyTickets, payTickets, claimFreeTickets, freeTaken, MAX_FREE_PER_PERSON, MAX_TICKETS_PER_ORDER, fcfa } from '../lib/store'
+import { useDb, useUser, ticketsOn, eventState, eventTypes, typeLeft, ticketsOpen, livePayments, payMethods, buyTickets, payTickets, claimFreeTickets, freeTaken, MAX_FREE_PER_PERSON, MAX_TICKETS_PER_ORDER, fcfa } from '../lib/store'
 import { Empty } from '../components/ui'
 import { Pic, evStateLabel, fmtDay, fmtDate, evPlace } from '../components/contest'
 
@@ -22,7 +22,7 @@ function Countdown({ at }) {
 function PaySheet({ e, t, n, onClose }) {
   const db = useDb()
   const user = useUser()
-  const methods = db.settings.paymentMethods.filter((m) => m.enabled)
+  const methods = payMethods(db)
   const [method, setMethod] = useState('')
   const [phone, setPhone] = useState('')
   const [busy, setBusy] = useState(false)

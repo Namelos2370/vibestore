@@ -11,3 +11,16 @@ export async function logError(where, err) {
     if (r.ok && (await r.json()) === true) { const { sendAlert } = await import('./_mail.js'); await sendAlert(msg) }
   } catch { /* le journal ne doit jamais gêner la réponse */ }
 }
+
+/** Paiement refusé par GuTouch : garde la vraie réponse dans l'admin et renvoie un texte clair pour l'acheteur. */
+export async function refused(where, tx, phone) {
+  const e = env(), j = tx.json || {}
+  // jamais d'identifiant, de mot de passe ni de numéro complet dans le journal
+  const hide = (s) => [e.password, e.authPass, e.authUser, phone].filter((x) => x && String(x).length > 3).reduce((t, x) => t.split(String(x)).join('***'), String(s || ''))
+  const raw = hide(tx.raw).replace(/<[^>]*>/g, ' ').replace(/\b[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi, '(réf)').replace(/\s+/g, ' ').trim()
+  await logError(where, `Refus GuTouch (${tx.http}) : ${raw.slice(0, 220) || 'réponse vide'}`)
+  const said = [j.message, j.detail, j.detailMessage, j.errorMessage, j.error_message, j.responseMessage].find((x) => typeof x === 'string' && x.trim()) || ''
+  const ours = tx.http === 401 || tx.http === 403 || tx.http >= 500 || /login|password|mot de passe|agent|agence|agency|auth|\bip\b|service ?code|partner/i.test(said)
+  if (ours) return 'Le paiement est momentanément indisponible. Aucun montant n’a été débité.'
+  return hide(said).slice(0, 200) || 'Le paiement a été refusé par l’opérateur. Aucun montant n’a été débité.'
+}

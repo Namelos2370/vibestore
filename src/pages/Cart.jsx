@@ -2,7 +2,7 @@ import { usePageMeta } from '../lib/seo'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useApp } from '../lib/AppContext'
-import { useDb, useUser, catalog, checkout, owns, fcfa, purchasesOn, livePayments, payLive, artistLine } from '../lib/store'
+import { useDb, useUser, catalog, checkout, owns, fcfa, purchasesOn, livePayments, payMethods, payLive, artistLine } from '../lib/store'
 import { Empty } from '../components/ui'
 
 export default function Cart() {
@@ -12,7 +12,7 @@ export default function Cart() {
   const nav = useNavigate()
   const { cart, removeFromCart, clearCart } = useApp()
   const { albums, tracks } = catalog(db)
-  const methods = db.settings.paymentMethods.filter((m) => m.enabled)
+  const methods = payMethods(db)
   const [method, setMethod] = useState('')
   const [phone, setPhone] = useState('')
   const [busy, setBusy] = useState(false)

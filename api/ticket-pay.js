@@ -2,7 +2,7 @@
 // La confirmation passe par les mêmes /api/pay-callback et /api/pay-status que les achats et les votes (finalize_order conclut aussi les billets).
 import crypto from 'node:crypto'
 import { SB_URL, env, configured, serviceHeaders, userFromToken, startTransaction, finalize } from './_gutouch.js'
-import { logError } from './_log.js'
+import { logError, refused } from './_log.js'
 
 async function run(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST seulement' })
@@ -43,7 +43,7 @@ async function run(req, res) {
   }
   if (!tx.ok || tx.status === 'failed') {
     await finalize(ref, false)
-    return res.status(502).json({ error: (tx.json && (tx.json.message || tx.json.detail)) || 'Le paiement a été refusé par l’opérateur.' })
+    return res.status(502).json({ error: await refused('ticket-pay', tx, phone) })
   }
   if (tx.status === 'paid') await finalize(ref, true)
   return res.status(200).json({ ref, status: tx.status, total })

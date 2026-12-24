@@ -362,6 +362,8 @@ export function updateSettings(patch) {
 export const purchasesOn = (d) => d.settings.purchasesEnabled !== false
 /** Paiement réel (Mobile Money) actif ? Sinon : simulation. */
 export const livePayments = (d) => REMOTE && d.settings.demoPayments === false
+/** Moyens proposés à l'acheteur. En paiement réel, seuls MTN et Orange sont branchés (pas la carte). */
+export const payMethods = (d) => d.settings.paymentMethods.filter((m) => m.enabled && (!livePayments(d) || m.id === 'momo' || m.id === 'om'))
 export function togglePayment(id) {
   if (REMOTE) return remoteTogglePayment(id)
   const m = db.settings.paymentMethods.find((x) => x.id === id)
