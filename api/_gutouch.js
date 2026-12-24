@@ -15,7 +15,7 @@ const GT = 'https://apidist.gutouch.net/apidist/sec'
 export const SERVICE_CODES = { momo: 'PAIEMENTMARCHAND_MTN_CM', om: 'CM_PAIEMENTMARCHAND_OM_TP' }
 
 // Les noms INTOUCH_* (kit TouchPay) sont acceptés en plus des noms GT_*.
-const pick = (a, b) => process.env[a] || process.env[b]
+const pick = (a, b) => tidy(process.env[a]) || tidy(process.env[b])
 export const env = () => ({
   agence: pick('GT_AGENCE', 'INTOUCH_AGENCE'), login: pick('GT_LOGIN_AGENT', 'INTOUCH_LOGIN_API'), password: pick('GT_PASSWORD_AGENT', 'INTOUCH_PASSWORD_API'),
   partner: pick('GT_PARTNER_ID', 'INTOUCH_PARTNER_ID'), authUser: pick('GT_AUTH_USER', 'INTOUCH_AUTH_USER'), authPass: pick('GT_AUTH_PASS', 'INTOUCH_AUTH_PASS'),
@@ -40,7 +40,7 @@ export async function userFromToken(req) {
 // Si GT_RELAY_URL est défini, les appels vers GuTouch passent par un relais à IP fixe (relay/relay.php),
 // car GuTouch n'accepte que les adresses IP enregistrées et Vercel n'en a pas de fixe.
 async function viaRelay(url, { method, headers, body }) {
-  const r = await fetch(process.env.GT_RELAY_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Relay-Secret': process.env.GT_RELAY_SECRET || '' }, body: JSON.stringify({ url, method, headers, body: body == null ? null : String(body) }), signal: AbortSignal.timeout(30000) })
+  const r = await fetch(tidy(process.env.GT_RELAY_URL), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Relay-Secret': tidy(process.env.GT_RELAY_SECRET) }, body: JSON.stringify({ url, method, headers, body: body == null ? null : String(body) }), signal: AbortSignal.timeout(30000) })
   let j = {}
   try { j = await r.json() } catch {}
   if (!r.ok || j.status == null) throw new Error('Relais injoignable ou refusé' + (j.error ? ' : ' + j.error : ` (${r.status})`))
