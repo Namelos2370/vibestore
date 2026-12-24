@@ -1,6 +1,7 @@
 // Aperçu de partage (WhatsApp, Facebook, X…) : renvoie la page de l'app avec le titre, la description
 // et la pochette de la sortie ou de l'artiste. Les robots n'exécutent pas le JavaScript, donc on le fait ici.
 import { SB_URL, SB_ANON } from './_gutouch.js'
+import sitemap from './_sitemap.js'
 
 const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const cover = (p) => (!p ? '' : /^https?:/.test(p) ? p : `${SB_URL}/storage/v1/object/public/covers/${p}`)
@@ -13,6 +14,7 @@ async function one(table, id, select, status = 'eq.approved') {
 }
 
 export default async function handler(req, res) {
+  if (req.query.type === 'sitemap') return sitemap(req, res)
   const host = req.headers['x-forwarded-host'] || req.headers.host
   const origin = process.env.PUBLIC_URL || `https://${host}`
   const { type, id } = req.query

@@ -1,7 +1,7 @@
 {
   "functions": { "api/clip-preview.js": { "maxDuration": 60, "includeFiles": "node_modules/ffmpeg-static/ffmpeg" } },
   "rewrites": [
-    { "source": "/sitemap.xml", "destination": "/api/sitemap" },
+    { "source": "/sitemap.xml", "destination": "/api/share?type=sitemap" },
     { "source": "/sortie/:id", "destination": "/api/share?type=sortie&id=:id" },
     { "source": "/artiste/:id", "destination": "/api/share?type=artiste&id=:id" },
     { "source": "/concours/:id", "destination": "/api/share?type=concours&id=:id" },

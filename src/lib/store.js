@@ -1442,7 +1442,7 @@ export async function resetArtistPassword(admin, artistId) {
   const { data: { session } } = await supabase.auth.getSession()
   if (!session) throw new Error('Connecte-toi.')
   let r
-  try { r = await fetch('/api/reset-artist-password', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ artistId }) }) } catch { throw new Error('Connexion impossible. Vérifie ton réseau.') }
+  try { r = await fetch('/api/create-artist?action=reset', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` }, body: JSON.stringify({ artistId }) }) } catch { throw new Error('Connexion impossible. Vérifie ton réseau.') }
   const j = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error(j.error || 'Réinitialisation impossible.')
   return { email: j.email, password: j.password }

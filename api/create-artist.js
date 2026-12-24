@@ -2,6 +2,7 @@
 // Réservé aux administrateurs (jeton Supabase du navigateur). Le compte est relié à la fiche par le déclencheur handle_new_user().
 import crypto from 'node:crypto'
 import { SB_URL, env, serviceHeaders, userFromToken } from './_gutouch.js'
+import resetPassword from './_reset-artist-password.js'
 
 const DOMAIN = 'artistes.vibestore-distr.store'
 const slug = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '').slice(0, 30) || 'artiste'
@@ -56,6 +57,7 @@ async function run(req, res) {
 }
 
 export default async function handler(req, res) {
+  if (req.query?.action === 'reset') return resetPassword(req, res)
   try { return await run(req, res) } catch (err) {
     console.error('[create-artist] erreur', err)
     if (!res.headersSent) return res.status(500).json({ error: 'Erreur serveur : ' + String((err && err.message) || err).slice(0, 200) })
