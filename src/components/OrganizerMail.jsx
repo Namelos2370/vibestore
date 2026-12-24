@@ -21,7 +21,14 @@ export default function OrganizerMail({ admin }) {
   const inAud = (people || []).filter((p) => audience === 'all' || p[audience])
   const n = kind === 'promo' ? inAud.filter((p) => p.promo).length : inAud.length
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }))
-  const ready = f.subject.trim().length >= 3 && f.body.trim().length >= 10 && !!f.ctaLabel.trim() === !!f.ctaUrl.trim()
+  const miss = [
+    f.subject.trim().length < 3 && 'écris un objet',
+    f.body.trim().length < 10 && 'écris un message (10 caractères au moins)',
+    !f.ctaLabel.trim() && f.ctaUrl.trim() && 'écris le texte du bouton, ou efface le lien',
+    f.ctaLabel.trim() && !f.ctaUrl.trim() && 'ajoute le lien du bouton, ou efface son texte',
+    f.ctaUrl.trim() && !/^(\/$|\/[^/\s]\S*$|https:\/\/\S+$)/.test(f.ctaUrl.trim()) && 'le lien doit commencer par https:// ou par /',
+  ].filter(Boolean)
+  const ready = !miss.length
 
   async function send(id) {
     const r = await runCampaign(admin, id, (k) => setBusy(`Envoi… ${k}`))
@@ -57,6 +64,7 @@ export default function OrganizerMail({ admin }) {
           <label className="field grow"><span>Lien du bouton</span><input id="murl" value={f.ctaUrl} onChange={set('ctaUrl')} maxLength={500} autoCapitalize="none" placeholder="/tableau-de-bord" /></label>
         </div>
         {people && <p><b>{n} destinataire{s(n)}</b>{kind === 'promo' && inAud.length > n && <span className="muted small"> · {inAud.length - n} n’{inAud.length - n > 1 ? 'ont' : 'a'} pas accepté les promotions</span>}</p>}
+        {!ready && <p className="muted small" role="status"><b>Pour envoyer :</b> {miss.join(' ; ')}.</p>}
         {msg && <p className={msg.ok ? 'ok' : 'err'} role={msg.ok ? 'status' : 'alert'}>{msg.t}</p>}
         <div className="row wrap">
           <button className="btn ghost" type="button" disabled={!!busy || !ready} onClick={test}>M’envoyer un test</button>
