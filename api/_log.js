@@ -14,6 +14,8 @@ export async function logError(where, err) {
 
 /** Paiement refusé par GuTouch : garde la vraie réponse dans l'admin et renvoie un texte clair pour l'acheteur. */
 export async function refused(where, tx, phone) {
+  // anti-doublon de GuTouch (même opération renvoyée trop vite) : ce n'est pas une panne, donc ni journal ni alerte
+  if (/op[eé]ration similaire/i.test(`${tx.raw || ''} ${JSON.stringify(tx.json || {})}`)) return 'Une demande identique vient d’être envoyée avec ce numéro. Si tu l’as déjà validée, ne repaie pas : vérifie d’abord qu’elle est bien comptée. Sinon, attends 5 minutes puis réessaie.'
   const e = env(), j = tx.json || {}
   // jamais d'identifiant, de mot de passe ni de numéro complet dans le journal
   const hide = (s) => [e.password, e.authPass, e.authUser, phone].filter((x) => x && String(x).length > 3).reduce((t, x) => t.split(String(x)).join('***'), String(s || ''))
